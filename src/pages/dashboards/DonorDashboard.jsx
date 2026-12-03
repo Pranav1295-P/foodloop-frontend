@@ -1,25 +1,44 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
-  Plus,
-  MapPin,
-  Clock,
-  Loader2,
+  ArrowLeft,
+  ArrowRight,
   CheckCircle2,
-  XCircle,
-  X,
-  Trash2,
-  Search,
-  Package,
-  Truck,
-  Sparkles,
-  Printer,
+  Clock,
+  ExternalLink,
   FileText,
+  Loader2,
+  MapPin,
+  Package,
+  Phone,
+  Plus,
+  Printer,
   RefreshCw,
-  ExternalLink
+  Sparkles,
+  Trash2,
+  Truck,
+  Utensils,
+  XCircle,
+  Zap
 } from 'lucide-react';
 import API from '../../services/api';
+import FoodCard from '../../components/FoodCard.jsx';
 import LocationPickerModal from '../../components/LocationPickerModal';
-import { StatusBadge, StatCard, EmptyState, ErrorAlert, ExpiryBadge } from '../../components/StatusBadge';
+import Reveal from '../../components/motion/Reveal.jsx';
+import { StatusBadge, StatCard, EmptyState, ErrorAlert, SuccessNote } from '../../components/StatusBadge';
+import AddressField from '../../components/ui/AddressField.jsx';
+import Dropzone from '../../components/ui/Dropzone.jsx';
+import Fab from '../../components/ui/Fab.jsx';
+import Field from '../../components/ui/Field.jsx';
+import Modal from '../../components/ui/Modal.jsx';
+import PageHeader from '../../components/ui/PageHeader.jsx';
+import SearchBox from '../../components/ui/SearchBox.jsx';
+import Select from '../../components/ui/Select.jsx';
+import { CardSkeletons } from '../../components/ui/Skeleton.jsx';
+import Tabs from '../../components/ui/Tabs.jsx';
+import Tooltip from '../../components/ui/Tooltip.jsx';
+import { useLatched } from '../../hooks/useLatched';
+import { toast } from '../../lib/feedback';
 import { formatDate, formatTimeRemaining } from '../../utils/format';
 
 const CATEGORIES = [
@@ -53,6 +72,14 @@ function toLocalDatetimeString(date) {
   const min = pad(date.getMinutes());
   return `${y}-${m}-${d}T${h}:${min}`;
 }
+
+const STEPS = ['Food', 'Pickup', 'Timing'];
+const TIME_PRESETS = [
+  { hours: 3, label: '+3h (Hot Food)' },
+  { hours: 6, label: '+6h (Buffet/Catering)' },
+  { hours: 12, label: '+12h (Tonight)' },
+  { hours: 24, label: '+24h (Tomorrow)' }
+];
 
 function DonorDashboard() {
   const [user] = useState(() => {
@@ -232,8 +259,9 @@ function DonorDashboard() {
     try {
       await API.patch(`/food/requests/${requestId}/status`, { status });
       setRefreshCounter((c) => c + 1);
+      toast.success(status === 'APPROVED' ? 'Claim approved' : 'Claim rejected');
     } catch (err) {
-      alert(err.response?.data?.message || `Failed to update request`);
+      toast.error(err.response?.data?.message || `Failed to update request`);
     } finally {
       setActionLoadingId(null);
     }
@@ -244,9 +272,10 @@ function DonorDashboard() {
     try {
       await API.delete(`/food/${foodId}`);
       setRefreshCounter((c) => c + 1);
+      toast.success('Donation removed');
       return true;
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to remove donation');
+      toast.error(err.response?.data?.message || 'Failed to remove donation');
       return false;
     } finally {
       setActionLoadingId(null);
@@ -277,733 +306,381 @@ function DonorDashboard() {
   const pendingCount = requests.filter((r) => r.request_status === 'PENDING').length;
   const deliveredCount = requests.filter((r) => r.request_status === 'COMPLETED').length;
 
+  // --- presentation only from here down
+  // Background polling refreshes quietly; skeletons appear on the first load only.
+  const firstLoad = loading && donations.length === 0 && requests.length === 0;
+
+  const seenPending = useRef(null);
+  useEffect(() => {
+    if (loading) return;
+    if (seenPending.current !== null && pendingCount > seenPending.current) {
+      toast.info('Review it under Incoming Claims & Requests.', 'A new claim just arrived');
+    }
+    seenPending.current = pendingCount;
+  }, [pendingCount, loading]);
+
+  const [step, setStep] = useState(0);
+  const formRef = useRef(null);
+  const removing = useLatched(donationToRemove);
+
+  const openModal = () => {
+    setStep(0);
+    setModalOpen(true);
+    setModalError('');
+    setModalSuccess('');
+  };
+
+  // Every step stays mounted, so the form's native rules still cover all fields.
+  const firstInvalid = (i) => [...formRef.current.querySelectorAll(`[data-step="${i}"] :is(input, textarea)`)].find((n) => !n.checkValidity());
+  const handleStepSubmit = (e) => {
+    e.preventDefault();
+    for (let i = 0; i <= step; i += 1) {
+      const bad = firstInvalid(i);
+      if (bad) {
+        setStep(i);
+        requestAnimationFrame(() => bad.reportValidity());
+        return;
+      }
+    }
+    if (step < STEPS.length - 1) setStep(step + 1);
+    else handleCreateDonation(e);
+  };
+  const stepProps = (i) => ({ 'data-step': i, hidden: step !== i, className: 'rise space-y-5' });
+
+  const suggestions = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    const pool = donations.flatMap((d) => [{ text: d.food_name, kind: 'Food' }, { text: d.location, kind: 'Place' }]);
+    const seen = new Set([q]);
+    return pool.filter(({ text }) => {
+      const key = text?.toLowerCase();
+      if (!key || seen.has(key) || !key.includes(q)) return false;
+      seen.add(key);
+      return true;
+    }).slice(0, 6);
+  }, [donations, searchQuery]);
+
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8">
-      {/* Top Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-primary-soft px-3 py-0.5 text-xs font-semibold text-primary">
-            <Sparkles className="h-3 w-3" />
-            <span>Food Provider Portal</span>
-          </div>
-          <h1 className="mt-1 font-display text-3xl font-extrabold text-foreground md:text-4xl">
-            Hi, {user?.name || 'Provider'}
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Manage your kitchen surplus, approve incoming claims, and track live meals rescued.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowReceiptModal(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-input bg-card px-3.5 py-2.5 text-sm font-semibold text-foreground shadow-xs hover:bg-secondary transition"
-          >
-            <Printer className="h-4 w-4 text-muted-foreground" />
-            <span>Export Report</span>
-          </button>
-          <button
-            onClick={() => {
-              setModalOpen(true);
-              setModalError('');
-              setModalSuccess('');
-            }}
-            className="btn-primary px-4 py-2.5 text-sm font-semibold"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Add donation</span>
-          </button>
-        </div>
+    <div className="mx-auto max-w-7xl px-4 pb-16 pt-32 sm:px-6 sm:pt-36">
+      <PageHeader
+        icon={Sparkles}
+        eyebrow="Food Provider Portal"
+        title={`Hi, ${user?.name || 'Provider'}`}
+        text="Manage your kitchen surplus, approve incoming claims, and track live meals rescued."
+        actions={
+          <>
+            <button type="button" onClick={() => setShowReceiptModal(true)} className="btn btn-secondary"><Printer /><span>Export Report</span></button>
+            <button type="button" onClick={openModal} className="btn btn-primary"><Plus /><span>Add donation</span></button>
+          </>
+        }
+      />
+
+      <div className="mt-10 grid grid-cols-2 gap-4 lg:grid-cols-6">
+        <Reveal className="col-span-2"><StatCard feature label="Pending Claims" value={firstLoad ? '…' : pendingCount} icon={Clock} trend={pendingCount > 0 ? `${pendingCount} need review` : undefined} /></Reveal>
+        <Reveal delay={0.06}><StatCard label="Total Listed" value={firstLoad ? '…' : totalCount} icon={Package} /></Reveal>
+        <Reveal delay={0.12}><StatCard label="Available" value={firstLoad ? '…' : availableCount} icon={Utensils} /></Reveal>
+        <Reveal delay={0.18}><StatCard label="In Transit" value={firstLoad ? '…' : claimedCount} icon={Truck} /></Reveal>
+        <Reveal delay={0.24}><StatCard label="Completed" value={firstLoad ? '…' : deliveredCount} icon={CheckCircle2} /></Reveal>
       </div>
 
-      {/* 5 Stats Cards Row */}
-      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        <StatCard label="Total Listed" value={loading ? '…' : totalCount} icon={Package} />
-        <StatCard label="Available" value={loading ? '…' : availableCount} icon={CheckCircle2} />
-        <StatCard
-          label="Pending Claims"
-          value={loading ? '…' : pendingCount}
-          icon={Clock}
-          trend={pendingCount > 0 ? `${pendingCount} need review` : undefined}
-        />
-        <StatCard label="In Transit" value={loading ? '…' : claimedCount} icon={Truck} />
-        <StatCard label="Completed" value={loading ? '…' : deliveredCount} icon={CheckCircle2} />
-      </div>
-
-      {/* Pending Claims Section */}
-      <div className="mt-10">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <h2 className="font-display text-xl font-bold text-foreground">Incoming Claims & Requests</h2>
-            {pendingCount > 0 ? (
-              <span className="rounded-full bg-warning-soft px-2.5 py-0.5 text-xs font-bold text-warning animate-pulse">
-                {pendingCount} Pending Action
-              </span>
-            ) : (
-              <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">
-                0 Pending
-              </span>
-            )}
+      {/* Incoming claims */}
+      <section className="mt-16">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="heading text-2xl sm:text-3xl">Incoming Claims & Requests</h2>
+            {pendingCount > 0
+              ? <span className="badge bg-warning-soft text-warning"><span className="live-dot" />{pendingCount} Pending Action</span>
+              : <span className="badge bg-muted text-muted-foreground">0 Pending</span>}
           </div>
-          <div className="flex items-center gap-3">
-            <span className="text-xs font-semibold text-muted-foreground">
-              {requests.length} total request{requests.length === 1 ? '' : 's'}
-            </span>
-            <button
-              type="button"
-              onClick={() => setRefreshCounter((c) => c + 1)}
-              className="inline-flex items-center gap-1 rounded-lg border bg-card px-2.5 py-1 text-xs font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground transition"
-              title="Refresh requests"
-            >
-              <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
-              <span>Refresh</span>
-            </button>
+          <div className="flex items-center gap-3 text-sm text-muted-foreground">
+            <span>{requests.length} total request{requests.length === 1 ? '' : 's'}</span>
+            <Tooltip text="Updates on its own every 10 seconds">
+              <button type="button" onClick={() => setRefreshCounter((c) => c + 1)} className="btn btn-secondary btn-sm"><RefreshCw className={loading ? 'animate-spin' : ''} /><span>Refresh</span></button>
+            </Tooltip>
           </div>
         </div>
 
         {requests.length > 0 ? (
-          <div className="mt-4 space-y-3">
-            {requests.map((r) => (
-              <div
-                key={r.request_id}
-                className="flex flex-col gap-4 rounded-2xl border bg-card p-5 shadow-card transition-all sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-display text-lg font-semibold text-foreground">{r.food_name}</h3>
+          <ul className="mt-6 grid gap-4 lg:grid-cols-2">
+            <AnimatePresence initial={false}>
+              {requests.map((r) => (
+                <motion.li key={r.request_id} layout="position" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96 }} transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }} className={`card flex flex-col p-5 sm:p-6 ${r.request_status === 'PENDING' ? 'border-heat is-on' : ''}`}>
+                  <div className="flex items-start justify-between gap-3">
+                    <h3 className="heading text-xl">{r.food_name}</h3>
                     <StatusBadge status={r.request_status} />
                   </div>
-                  <p className="mt-1 text-sm font-semibold text-primary">
-                    {r.quantity_requested} {r.unit} requested
-                  </p>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Recipient: <strong className="text-foreground">{r.receiver_name}</strong> ({r.receiver_email})
-                  </p>
-                  {r.receiver_phone && (
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      Contact: <a className="font-medium text-primary hover:underline" href={`tel:${r.receiver_phone}`}>{r.receiver_phone}</a>
-                    </p>
-                  )}
-                  {r.receiver_address && (
-                    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                      <div className="flex items-start gap-1.5 text-foreground bg-muted/40 px-3 py-1.5 rounded-xl border border-border/70 max-w-xl">
-                        <MapPin className="h-3.5 w-3.5 shrink-0 text-primary mt-0.5" />
-                        <span className="leading-snug">
-                          Delivery Hub Address: <strong className="font-semibold text-foreground">{r.receiver_address}</strong>
+                  <p className="heading mt-1 text-lg text-primary">{r.quantity_requested} {r.unit} requested</p>
+                  <div className="mt-3 flex-1 space-y-2 text-[0.9375rem] text-muted-foreground">
+                    <p>Recipient: <strong className="text-foreground">{r.receiver_name}</strong> <span className="break-all">({r.receiver_email})</span></p>
+                    {r.receiver_phone && <p className="flex items-center gap-2"><Phone className="size-4 text-primary" />Contact: <a className="link" href={`tel:${r.receiver_phone}`}>{r.receiver_phone}</a></p>}
+                    {r.receiver_address && (
+                      <p className="flex items-start gap-2">
+                        <MapPin className="mt-1 size-4 shrink-0 text-primary" />
+                        <span>Delivery Hub Address: <strong className="text-foreground">{r.receiver_address}</strong>{' '}
+                          <a href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(r.receiver_address)}`} target="_blank" rel="noreferrer" title="View exact hub location on map" className="link whitespace-nowrap">Map<ExternalLink className="ml-1 inline size-3.5" /></a>
                         </span>
-                      </div>
-                      <a
-                        href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(r.receiver_address)}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 rounded-xl bg-secondary border border-border/70 px-2.5 py-1.5 text-[11px] font-semibold text-primary hover:bg-secondary/80 hover:underline"
-                        title="View exact hub location on map"
-                      >
-                        <ExternalLink className="h-3 w-3" />
-                        <span>Map</span>
-                      </a>
+                      </p>
+                    )}
+                    <p className="text-sm">Requested {formatDate(r.request_date)}</p>
+                  </div>
+                  {r.request_status === 'PENDING' && (
+                    <div className="mt-5 grid grid-cols-2 gap-3">
+                      <button type="button" onClick={() => handleRequestStatus(r.request_id, 'APPROVED')} disabled={actionLoadingId === r.request_id} className="btn btn-primary"><CheckCircle2 />Approve</button>
+                      <button type="button" onClick={() => handleRequestStatus(r.request_id, 'REJECTED')} disabled={actionLoadingId === r.request_id} className="btn btn-danger-soft"><XCircle />Reject</button>
                     </div>
                   )}
-                  <p className="mt-1 text-[11px] text-muted-foreground">Requested {formatDate(r.request_date)}</p>
-                </div>
-
-                {r.request_status === 'PENDING' && (
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => handleRequestStatus(r.request_id, 'APPROVED')}
-                      disabled={actionLoadingId === r.request_id}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground shadow-xs hover:bg-primary/90 transition"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Approve
-                    </button>
-                    <button
-                      onClick={() => handleRequestStatus(r.request_id, 'REJECTED')}
-                      disabled={actionLoadingId === r.request_id}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2 text-xs font-semibold text-destructive hover:bg-destructive/20 transition"
-                    >
-                      <XCircle className="h-3.5 w-3.5" />
-                      Reject
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
+                </motion.li>
+              ))}
+            </AnimatePresence>
+          </ul>
         ) : (
-          <div className="mt-4 rounded-2xl border border-dashed bg-card p-6 text-center text-xs text-muted-foreground">
-            No incoming claim requests yet. When an NGO or volunteer claims surplus from your listings, it will appear here for 1-click approval.
-          </div>
+          <p className="card dots mt-6 px-6 py-12 text-center text-muted-foreground">No incoming claim requests yet. When an NGO or volunteer claims surplus from your listings, it will appear here for 1-click approval.</p>
         )}
-      </div>
+      </section>
 
-      {/* My Donations Section Header & Search */}
-      <div className="mt-12 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="font-display text-xl font-bold text-foreground">My Food Listings</h2>
-          <p className="text-xs text-muted-foreground">Track status, time remaining, and pickup details.</p>
-        </div>
-
-        {/* Filter Pills */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          {[
-            { id: 'all', label: `All (${totalCount})` },
-            { id: 'available', label: `Available (${availableCount})` },
-            { id: 'claimed', label: `Claimed (${claimedCount})` },
-            { id: 'completed', label: `Completed (${deliveredCount})` }
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setStatusFilter(tab.id)}
-              className={`rounded-lg px-3 py-1 text-xs font-semibold transition ${
-                statusFilter === tab.id
-                  ? 'bg-primary text-primary-foreground shadow-xs'
-                  : 'border border-input bg-card text-muted-foreground hover:bg-secondary hover:text-foreground'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Search Bar */}
-      <div className="mt-4 relative">
-        <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <input
-          type="text"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Filter listings by name, description, or pickup location..."
-          className="flex h-10 w-full rounded-xl border border-input bg-card pl-10 pr-4 text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-        />
-      </div>
-
-      {/* Grid */}
-      <div className="mt-6">
-        {loading ? (
-          <div className="flex justify-center py-16 text-muted-foreground">
-            <Loader2 className="h-7 w-7 animate-spin" />
-          </div>
-        ) : error ? (
-          <ErrorAlert message={error} />
-        ) : filteredDonations.length > 0 ? (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredDonations.map((item) => {
-              const timeInfo = formatTimeRemaining(item.expiry_at);
-              return (
-                <article
-                  key={item.food_id}
-                  className="flex flex-col justify-between rounded-2xl border bg-card p-5 shadow-card transition-all hover:shadow-lift"
-                >
-                  <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="font-display text-lg font-bold text-foreground">{item.food_name}</h3>
-                      <StatusBadge status={item.status} />
-                    </div>
-
-                    {item.image_url && (
-                      <img
-                        src={resolveImageSrc(item.image_url)}
-                        alt={item.food_name}
-                        loading="lazy"
-                        className="mb-3 mt-3 h-40 w-full rounded-xl object-cover"
-                      />
-                    )}
-
-                    <div className="mt-2 flex items-center justify-between">
-                      <p className="font-display text-base font-bold text-primary">
-                        {item.available_quantity || item.quantity_available} {item.unit}
-                      </p>
-                      <ExpiryBadge timeInfo={timeInfo} />
-                    </div>
-
-                    <div className="mt-3 space-y-2 text-xs text-muted-foreground border-t pt-3">
-                      <div>
-                        <p className="flex items-start gap-2">
-                          <MapPin className="h-3.5 w-3.5 shrink-0 text-primary mt-0.5" />
-                          <span className="font-medium text-foreground leading-snug">{item.location}</span>
-                        </p>
-                        <div className="mt-2 flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setMapViewerLocation(item)}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary-soft px-2.5 py-1 text-[11px] font-semibold text-primary hover:bg-primary/20 transition cursor-pointer"
-                            title="Open interactive map pin"
-                          >
-                            <MapPin className="h-3.5 w-3.5" />
-                            <span>View on Map</span>
-                          </button>
-                          <a
-                            href={mapSearchUrl(item.location)}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2 py-1 text-[11px] font-medium text-muted-foreground hover:bg-secondary hover:text-foreground transition"
-                            title="Open in OpenStreetMap"
-                          >
-                            <ExternalLink className="h-3 w-3" />
-                            <span>OSM Directions</span>
-                          </a>
-                        </div>
-                      </div>
-
-                      <p className="flex items-center gap-2 pt-1 border-t border-border/50">
-                        <Clock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                        <span>Pickup deadline: <strong className="text-foreground">{formatDate(item.pickup_deadline)}</strong></span>
-                      </p>
-                    </div>
-
-                    {item.description && (
-                      <p className="mt-3 line-clamp-2 text-xs text-muted-foreground italic bg-muted/30 p-2 rounded-lg">
-                        "{item.description}"
-                      </p>
-                    )}
-                  </div>
-
-                  {!['CANCELLED', 'COMPLETED', 'REJECTED', 'EXPIRED'].includes(item.status) && (
-                    <button
-                      type="button"
-                      onClick={() => setDonationToRemove(item)}
-                      disabled={actionLoadingId === item.food_id}
-                      className="mt-5 inline-flex items-center justify-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-semibold text-destructive hover:bg-destructive/20 disabled:opacity-50 transition"
-                    >
-                      {actionLoadingId === item.food_id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-                      Remove donation
-                    </button>
-                  )}
-                </article>
-              );
-            })}
-          </div>
-        ) : (
-          <EmptyState
-            title="No matching listings found"
-            text={searchQuery ? "Try a different search query or clear filters." : "Share fresh meals or ingredients with local NGOs by clicking 'Add donation'."}
-            actionLabel={!searchQuery ? "Post First Donation" : undefined}
-            onAction={!searchQuery ? () => setModalOpen(true) : undefined}
+      {/* Listings */}
+      <section className="mt-16">
+        <h2 className="heading text-2xl sm:text-3xl">My Food Listings</h2>
+        <p className="mt-1 text-muted-foreground">Track status, time remaining, and pickup details.</p>
+        <div className="glass relative z-20 mt-6 flex flex-col gap-3 p-3 lg:flex-row lg:items-center">
+          <div className="flex-1"><SearchBox label="Filter listings" value={searchQuery} onChange={setSearchQuery} suggestions={suggestions} placeholder="Filter listings by name, description, or pickup location..." /></div>
+          <Tabs
+            label="Filter by status"
+            value={statusFilter}
+            onChange={setStatusFilter}
+            items={[
+              { id: 'all', label: `All (${totalCount})` },
+              { id: 'available', label: `Available (${availableCount})` },
+              { id: 'claimed', label: `Claimed (${claimedCount})` },
+              { id: 'completed', label: `Completed (${deliveredCount})` }
+            ]}
           />
-        )}
-      </div>
+        </div>
 
-      {/* Add Donation Modal Dialog with Quick Presets */}
-      {modalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto no-scrollbar bg-black/60 p-4 backdrop-blur-xs"
-          style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="add-donation-title"
-            className="my-auto max-h-[calc(100dvh-2rem)] w-full max-w-xl overflow-y-auto no-scrollbar overscroll-contain rounded-3xl border bg-card p-6 shadow-2xl"
-            style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
-          >
-            <div className="sticky top-0 z-10 -mx-6 -mt-6 flex items-center justify-between border-b bg-card px-6 pb-4 pt-6">
-              <div>
-                <h2 id="add-donation-title" className="font-display text-xl font-bold text-foreground">Add Surplus Food</h2>
-                <p className="text-xs text-muted-foreground">List available food for immediate nonprofit pickup.</p>
-              </div>
-              <button
-                onClick={() => setModalOpen(false)}
-                className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            {modalError && <div className="mt-4"><ErrorAlert message={modalError} /></div>}
-            {modalSuccess && (
-              <div className="mt-4 flex items-center gap-2 rounded-xl border border-primary/30 bg-primary-soft p-3 text-sm font-medium text-primary">
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
-                <span>{modalSuccess}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleCreateDonation} className="mt-4 space-y-4">
-              {/* Quick Preset Buttons for Time */}
-              <div className="rounded-xl border bg-muted/30 p-3">
-                <p className="text-xs font-semibold text-foreground mb-2">⚡ Quick Expiry Presets:</p>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => applyTimePreset(3)}
-                    className="rounded-lg border border-input bg-card px-2.5 py-1 text-xs font-medium text-foreground hover:bg-secondary hover:text-primary transition"
-                  >
-                    +3h (Hot Food)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => applyTimePreset(6)}
-                    className="rounded-lg border border-input bg-card px-2.5 py-1 text-xs font-medium text-foreground hover:bg-secondary hover:text-primary transition"
-                  >
-                    +6h (Buffet/Catering)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => applyTimePreset(12)}
-                    className="rounded-lg border border-input bg-card px-2.5 py-1 text-xs font-medium text-foreground hover:bg-secondary hover:text-primary transition"
-                  >
-                    +12h (Tonight)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => applyTimePreset(24)}
-                    className="rounded-lg border border-input bg-card px-2.5 py-1 text-xs font-medium text-foreground hover:bg-secondary hover:text-primary transition"
-                  >
-                    +24h (Tomorrow)
-                  </button>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Food item name *</label>
-                <input
-                  type="text"
-                  name="food_name"
-                  value={formData.food_name}
-                  onChange={handleInputChange}
-                  placeholder="e.g. 30 Veggie Thalis, Artisan Croissants"
-                  required
-                  className="flex h-10 w-full rounded-xl border border-input bg-transparent px-3 py-2 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                />
-              </div>
-
-              {/* Category, Quantity, Unit in balanced 3-column row */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="space-y-1.5">
-                  <label htmlFor="category_id" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Category *</label>
-                  <select
-                    id="category_id"
-                    name="category_id"
-                    value={formData.category_id}
-                    onChange={handleInputChange}
-                    className="flex h-10 w-full rounded-xl border border-input bg-card px-3 py-2 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                  >
-                    {CATEGORIES.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.icon} {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Quantity *</label>
-                  <input
-                    type="number"
-                    name="quantity_available"
-                    min="0.1"
-                    step="any"
-                    value={formData.quantity_available}
-                    onChange={handleInputChange}
-                    placeholder="e.g. 25"
-                    required
-                    className="flex h-10 w-full rounded-xl border border-input bg-transparent px-3 py-2 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Unit *</label>
-                  <select
-                    name="unit"
-                    value={formData.unit}
-                    onChange={handleInputChange}
-                    className="flex h-10 w-full rounded-xl border border-input bg-card px-3 py-2 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                  >
-                    {UNITS.map((u) => (
-                      <option key={u} value={u}>
-                        {u}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Dedicated Attractive Full-Width Pickup Location Card */}
-              <div className="rounded-2xl border border-primary/30 bg-primary-soft/15 p-4 shadow-xs transition-all">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <div className="grid h-7 w-7 place-items-center rounded-lg bg-primary text-primary-foreground shadow-xs">
-                      <MapPin className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <label htmlFor="donor_location" className="text-xs font-bold uppercase tracking-wider text-foreground">
-                        Pickup Address & GPS Pin *
-                      </label>
-                      <p className="text-[11px] text-muted-foreground">Street address and navigation pin for driver handoff</p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setMapPickerOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground shadow-xs hover:bg-primary/90 transition cursor-pointer active:scale-95"
-                  >
-                    <MapPin className="h-3.5 w-3.5" />
-                    <span>Select on Map</span>
-                  </button>
-                </div>
-
-                <div className="mt-3">
-                  <textarea
-                    id="donor_location"
-                    name="location"
-                    rows={2}
-                    value={formData.location}
-                    onChange={handleInputChange}
-                    placeholder="Click 'Select on Map' to pinpoint GPS location or type full address (street, area, landmark, city)..."
-                    required
-                    className="flex w-full rounded-xl border border-input bg-card px-3.5 py-2.5 text-xs font-medium shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary leading-relaxed resize-none text-foreground placeholder:text-muted-foreground/70 no-scrollbar overflow-hidden"
-                  />
-                </div>
-
-                {formData.location ? (
-                  <div className="mt-2.5 flex items-center justify-between rounded-xl bg-card border border-border/60 px-3 py-1.5 text-xs">
-                    <span className="text-primary font-semibold flex items-center gap-1.5">
-                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                      <span>GPS location confirmed</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setMapPickerOpen(true)}
-                      className="text-[11px] font-semibold text-primary hover:underline cursor-pointer"
-                    >
-                      Adjust Pin on Map →
-                    </button>
-                  </div>
-                ) : (
-                  <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground px-1">
-                    <span>💡 Tip: Clicking &quot;Select on Map&quot; automatically reverse-geocodes exact street details.</span>
-                  </div>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="space-y-1.5">
-                  <label htmlFor="prepared_at" className="text-xs font-semibold text-muted-foreground">Prepared at *</label>
-                  <input
-                    id="prepared_at"
-                    type="datetime-local"
-                    name="prepared_at"
-                    value={formData.prepared_at}
-                    onChange={handleInputChange}
-                    required
-                    className="h-10 w-full rounded-xl border border-input bg-transparent px-3 py-2 text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label htmlFor="expiry_at" className="text-xs font-semibold text-muted-foreground">Expires at *</label>
-                  <input
-                    id="expiry_at"
-                    type="datetime-local"
-                    name="expiry_at"
-                    value={formData.expiry_at}
-                    onChange={handleInputChange}
-                    required
-                    className="h-10 w-full rounded-xl border border-input bg-transparent px-3 py-2 text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label htmlFor="pickup_deadline" className="text-xs font-semibold text-muted-foreground">Pickup by *</label>
-                  <input
-                    id="pickup_deadline"
-                    type="datetime-local"
-                    name="pickup_deadline"
-                    value={formData.pickup_deadline}
-                    onChange={handleInputChange}
-                    required
-                    className="h-10 w-full rounded-xl border border-input bg-transparent px-3 py-2 text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Description & Storage Instructions</label>
-                <textarea
-                  name="description"
-                  rows={2}
-                  value={formData.description}
-                  onChange={handleInputChange}
-                  placeholder="Keep warm, vegetarian, packed in individual containers, etc."
-                  className="flex w-full rounded-xl border border-input bg-transparent px-3 py-2 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <label htmlFor="food_photo" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Photo of food (optional)</label>
-                <input
-                  id="food_photo"
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={(event) => {
-                    const file = event.target.files?.[0];
-                    if (!file) return;
-                    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-                      setModalError('Choose a JPG, PNG, or WebP photo.');
-                      event.target.value = '';
-                      return;
+        <div className="mt-6">
+          {firstLoad ? (
+            <CardSkeletons count={3} />
+          ) : error ? (
+            <ErrorAlert message={error} />
+          ) : filteredDonations.length > 0 ? (
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              <AnimatePresence mode="popLayout">
+                {filteredDonations.map((item, i) => (
+                  <FoodCard
+                    key={item.food_id}
+                    item={item}
+                    index={i}
+                    timeInfo={formatTimeRemaining(item.expiry_at)}
+                    imageSrc={item.image_url ? resolveImageSrc(item.image_url) : undefined}
+                    locationActions={
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button type="button" onClick={() => setMapViewerLocation(item)} title="Open interactive map pin" className="btn btn-soft btn-sm"><MapPin /><span>View on Map</span></button>
+                        <a href={mapSearchUrl(item.location)} target="_blank" rel="noreferrer" title="Open in OpenStreetMap" className="btn btn-ghost btn-sm"><ExternalLink /><span>OSM Directions</span></a>
+                      </div>
                     }
-                    if (file.size > 5 * 1024 * 1024) {
-                      setModalError('Photo must be 5 MB or smaller.');
-                      event.target.value = '';
-                      return;
-                    }
-                    setModalError('');
-                    setPhotoFile(file);
-                    setPhotoPreview(URL.createObjectURL(file));
-                  }}
-                  className="block w-full rounded-xl border border-input bg-background px-3 py-2 text-sm text-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-primary-soft file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-primary hover:file:bg-primary/20"
-                />
-                {photoPreview && (
-                  <div className="relative w-fit">
-                    <img src={photoPreview} alt="Food photo preview" className="h-32 w-48 rounded-xl object-cover" />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPhotoFile(null);
-                        setPhotoPreview('');
-                      }}
-                      className="absolute right-2 top-2 rounded-full bg-black/70 p-1.5 text-white hover:bg-black"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                )}
-              </div>
+                    footer={!['CANCELLED', 'COMPLETED', 'REJECTED', 'EXPIRED'].includes(item.status) && (
+                      <button type="button" onClick={() => setDonationToRemove(item)} disabled={actionLoadingId === item.food_id} className="btn btn-danger-soft w-full">
+                        {actionLoadingId === item.food_id ? <Loader2 className="animate-spin" /> : <Trash2 />}Remove donation
+                      </button>
+                    )}
+                  />
+                ))}
+              </AnimatePresence>
+            </div>
+          ) : (
+            <EmptyState
+              icon={Package}
+              title="No matching listings found"
+              text={searchQuery ? 'Try a different search query or clear filters.' : "Share fresh meals or ingredients with local NGOs by clicking 'Add donation'."}
+              actionLabel={!searchQuery ? 'Post First Donation' : undefined}
+              onAction={!searchQuery ? openModal : undefined}
+            />
+          )}
+        </div>
+      </section>
 
-              <div className="flex justify-end gap-3 pt-3 border-t">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="rounded-xl border border-input bg-card px-4 py-2 text-sm font-semibold text-foreground hover:bg-secondary"
-                >
-                  Cancel
+      {!modalOpen && <Fab icon={Plus} label="Add donation" onClick={openModal} />}
+
+      {/* Add donation */}
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        busy={submitting}
+        size="sm:max-w-2xl"
+        icon={Utensils}
+        title="Add Surplus Food"
+        subtitle="List available food for immediate nonprofit pickup."
+        footer={
+          <>
+            <button type="button" onClick={() => setModalOpen(false)} className="btn btn-ghost sm:mr-auto">Cancel</button>
+            {step > 0 && <button type="button" onClick={() => setStep(step - 1)} className="btn btn-secondary"><ArrowLeft />Back</button>}
+            <button type="submit" form="donation-form" disabled={submitting} className="btn btn-primary">
+              {submitting && <Loader2 className="animate-spin" />}
+              {step < STEPS.length - 1 ? <>Next<ArrowRight /></> : 'Submit Donation'}
+            </button>
+          </>
+        }
+      >
+        <form ref={formRef} id="donation-form" onSubmit={handleStepSubmit} noValidate className="px-5 py-5 sm:px-7">
+          <ol className="mb-6 grid grid-cols-3 gap-2">
+            {STEPS.map((name, i) => (
+              <li key={name}>
+                <button type="button" onClick={() => i < step && setStep(i)} disabled={i > step} aria-current={i === step ? 'step' : undefined} className="w-full text-left">
+                  <span className="block h-1.5 overflow-hidden rounded-full" style={{ background: 'var(--chart-track)' }}>
+                    <motion.span className="block h-full rounded-full" style={{ background: 'var(--heat)' }} initial={false} animate={{ width: i <= step ? '100%' : '0%' }} transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }} />
+                  </span>
+                  <span className={`mt-2 block text-sm font-semibold ${i === step ? 'text-foreground' : 'text-muted-foreground'}`}>{i + 1}. {name}</span>
                 </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="btn-primary px-6 py-2 text-sm font-semibold disabled:opacity-50"
-                >
-                  {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Submit Donation
-                </button>
-              </div>
-            </form>
+              </li>
+            ))}
+          </ol>
+
+          {(modalError || modalSuccess) && <div className="mb-5 space-y-3"><ErrorAlert message={modalError} /><SuccessNote message={modalSuccess} /></div>}
+
+          <div {...stepProps(0)}>
+            <Field label="Food item name *" htmlFor="food_name">
+              <input id="food_name" type="text" name="food_name" value={formData.food_name} onChange={handleInputChange} placeholder="e.g. 30 Veggie Thalis, Artisan Croissants" required className="control" />
+            </Field>
+            <div className="grid gap-5 sm:grid-cols-3">
+              <Field label="Category *" htmlFor="category_id">
+                <Select id="category_id" name="category_id" label="Category" value={formData.category_id} onChange={handleInputChange} options={CATEGORIES.map((c) => ({ value: c.id, label: `${c.icon} ${c.name}` }))} />
+              </Field>
+              <Field label="Quantity *" htmlFor="quantity_available">
+                <input id="quantity_available" type="number" name="quantity_available" min="0.1" step="any" value={formData.quantity_available} onChange={handleInputChange} placeholder="e.g. 25" required className="control" />
+              </Field>
+              <Field label="Unit *" htmlFor="unit">
+                <Select id="unit" name="unit" label="Unit" value={formData.unit} onChange={handleInputChange} options={UNITS.map((u) => ({ value: u, label: u }))} />
+              </Field>
+            </div>
+            <Dropzone
+              id="food_photo"
+              label="Photo of food (optional)"
+              hint="JPG, PNG or WebP, up to 5 MB"
+              accept="image/jpeg,image/png,image/webp"
+              preview={photoPreview}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (!file) return;
+                if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+                  setModalError('Choose a JPG, PNG, or WebP photo.');
+                  event.target.value = '';
+                  return;
+                }
+                if (file.size > 5 * 1024 * 1024) {
+                  setModalError('Photo must be 5 MB or smaller.');
+                  event.target.value = '';
+                  return;
+                }
+                setModalError('');
+                setPhotoFile(file);
+                setPhotoPreview(URL.createObjectURL(file));
+              }}
+              onClear={() => {
+                setPhotoFile(null);
+                setPhotoPreview('');
+              }}
+            />
           </div>
-        </div>
-      )}
 
-      {/* Export / Print Summary Modal */}
-      {showReceiptModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-lg rounded-3xl border bg-card p-6 shadow-2xl">
-            <div className="flex items-center justify-between border-b pb-4">
-              <div className="flex items-center gap-2">
-                <FileText className="h-5 w-5 text-primary" />
-                <h2 className="font-display text-lg font-bold text-foreground">Donation Impact Summary</h2>
-              </div>
-              <button onClick={() => setShowReceiptModal(false)} className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <div className="mt-4 space-y-3 text-sm">
-              <div className="rounded-xl bg-muted/40 p-4">
-                <p className="text-xs text-muted-foreground uppercase font-bold tracking-wider">Donor Organization</p>
-                <p className="font-display text-lg font-bold text-foreground">{user?.name || 'Verified Food Provider'}</p>
-                <p className="text-xs text-muted-foreground">{user?.email}</p>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-xl border p-3">
-                  <p className="text-xs text-muted-foreground">Total Listings</p>
-                  <p className="font-display text-xl font-bold text-foreground">{totalCount}</p>
-                </div>
-                <div className="rounded-xl border p-3">
-                  <p className="text-xs text-muted-foreground">Completed Deliveries</p>
-                  <p className="font-display text-xl font-bold text-primary">{deliveredCount}</p>
-                </div>
-              </div>
-              <p className="text-xs text-muted-foreground leading-relaxed">
-                This document certifies that surplus food listed by your organization was collected by verified non-profit partners for charitable meal programs.
-              </p>
-            </div>
-            <div className="mt-6 flex justify-end gap-3 pt-3 border-t">
-              <button
-                type="button"
-                onClick={() => setShowReceiptModal(false)}
-                className="rounded-xl border border-input bg-card px-4 py-2 text-xs font-semibold text-foreground hover:bg-secondary"
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="btn-primary px-4 py-2 text-xs font-semibold"
-              >
-                <Printer className="h-4 w-4" />
-                Print Certificate
-              </button>
-            </div>
+          <div {...stepProps(1)}>
+            <AddressField
+              id="donor_location"
+              name="location"
+              value={formData.location}
+              onChange={handleInputChange}
+              onPick={() => setMapPickerOpen(true)}
+              label="Pickup Address & GPS Pin *"
+              text="Street address and navigation pin for driver handoff"
+              placeholder="Click 'Select on Map' to pinpoint GPS location or type full address (street, area, landmark, city)..."
+              confirmedText="GPS location confirmed"
+              tip="Clicking “Select on Map” automatically reverse-geocodes exact street details."
+              required
+            />
           </div>
-        </div>
-      )}
 
-      {/* Remove Confirmation Dialog */}
-      {donationToRemove && (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget && actionLoadingId !== donationToRemove.food_id) {
-              setDonationToRemove(null);
-            }
-          }}
-        >
-          <section
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="remove-donation-title"
-            className="w-full max-w-md rounded-2xl border bg-card p-6 shadow-xl"
-          >
-            <div className="flex items-start gap-4">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-destructive/10 text-destructive">
-                <Trash2 className="h-5 w-5" />
-              </div>
-              <div>
-                <h2 id="remove-donation-title" className="font-display text-xl font-bold text-foreground">
-                  Remove this donation?
-                </h2>
-                <p className="mt-1 font-semibold text-foreground">{donationToRemove.food_name}</p>
-                <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                  This donation will be taken off the live feed. Any pending requests will also be cancelled.
-                </p>
+          <div {...stepProps(2)}>
+            <div className="well rounded-[1.125rem] p-4">
+              <p className="label flex items-center gap-2"><Zap className="size-4 text-ember" />Quick Expiry Presets</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {TIME_PRESETS.map((p) => <button key={p.hours} type="button" onClick={() => applyTimePreset(p.hours)} className="chip">{p.label}</button>)}
               </div>
             </div>
-            <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                onClick={() => setDonationToRemove(null)}
-                disabled={actionLoadingId === donationToRemove.food_id}
-                className="rounded-xl border border-input bg-card px-4 py-2.5 text-sm font-semibold text-foreground hover:bg-secondary disabled:opacity-50"
-              >
-                Keep donation
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  const removed = await handleRemoveDonation(donationToRemove.food_id);
-                  if (removed) setDonationToRemove(null);
-                }}
-                disabled={actionLoadingId === donationToRemove.food_id}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-destructive px-4 py-2.5 text-sm font-semibold text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
-              >
-                {actionLoadingId === donationToRemove.food_id && <Loader2 className="h-4 w-4 animate-spin" />}
-                Remove donation
-              </button>
+            <div className="grid gap-5 sm:grid-cols-3">
+              <Field label="Prepared at *" htmlFor="prepared_at"><input id="prepared_at" type="datetime-local" name="prepared_at" value={formData.prepared_at} onChange={handleInputChange} required className="control !px-3 !text-sm" /></Field>
+              <Field label="Expires at *" htmlFor="expiry_at"><input id="expiry_at" type="datetime-local" name="expiry_at" value={formData.expiry_at} onChange={handleInputChange} required className="control !px-3 !text-sm" /></Field>
+              <Field label="Pickup by *" htmlFor="pickup_deadline"><input id="pickup_deadline" type="datetime-local" name="pickup_deadline" value={formData.pickup_deadline} onChange={handleInputChange} required className="control !px-3 !text-sm" /></Field>
             </div>
-          </section>
-        </div>
-      )}
+            <Field label="Description & Storage Instructions" htmlFor="description">
+              <textarea id="description" name="description" rows={3} value={formData.description} onChange={handleInputChange} placeholder="Keep warm, vegetarian, packed in individual containers, etc." className="control" />
+            </Field>
+          </div>
+        </form>
+      </Modal>
 
-      {/* Location Picker Modal (Create Flow) */}
+      {/* Printable report */}
+      <Modal
+        open={showReceiptModal}
+        onClose={() => setShowReceiptModal(false)}
+        size="sm:max-w-lg"
+        icon={FileText}
+        title="Donation Impact Summary"
+        footer={
+          <>
+            <button type="button" onClick={() => setShowReceiptModal(false)} className="btn btn-secondary">Close</button>
+            <button type="button" onClick={() => window.print()} className="btn btn-primary"><Printer />Print Certificate</button>
+          </>
+        }
+      >
+        <div className="print-sheet space-y-4 p-5 sm:p-7">
+          <div className="on-ink relative overflow-hidden rounded-[1.5rem] bg-ink p-6 text-on-ink">
+            <span aria-hidden="true" className="morph absolute -right-14 -top-16 size-44" style={{ background: 'var(--heat)' }} />
+            <p className="relative text-sm text-on-ink-muted">Donor Organization</p>
+            <p className="display relative mt-1 text-3xl">{user?.name || 'Verified Food Provider'}</p>
+            <p className="relative mt-1 break-all text-sm text-on-ink-muted">{user?.email}</p>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="rounded-[1.125rem] bg-muted p-5"><p className="text-sm text-muted-foreground">Total Listings</p><p className="display tnum mt-1 text-4xl">{totalCount}</p></div>
+            <div className="rounded-[1.125rem] bg-primary-soft p-5"><p className="text-sm text-muted-foreground">Completed Deliveries</p><p className="display tnum mt-1 text-4xl text-primary">{deliveredCount}</p></div>
+          </div>
+          <p className="text-muted-foreground">This document certifies that surplus food listed by your organization was collected by verified non-profit partners for charitable meal programs.</p>
+        </div>
+      </Modal>
+
+      {/* Remove confirmation */}
+      <Modal
+        open={Boolean(donationToRemove)}
+        role="alertdialog"
+        size="sm:max-w-md"
+        closeOnBackdrop
+        busy={Boolean(donationToRemove) && actionLoadingId === donationToRemove.food_id}
+        onClose={() => setDonationToRemove(null)}
+        hideClose
+        icon={Trash2}
+        title="Remove this donation?"
+        footer={
+          <>
+            <button type="button" onClick={() => setDonationToRemove(null)} disabled={Boolean(donationToRemove) && actionLoadingId === donationToRemove.food_id} className="btn btn-secondary">Keep donation</button>
+            <button
+              type="button"
+              onClick={async () => {
+                const removed = await handleRemoveDonation(donationToRemove.food_id);
+                if (removed) setDonationToRemove(null);
+              }}
+              disabled={!donationToRemove || actionLoadingId === donationToRemove.food_id}
+              className="btn btn-danger"
+            >
+              {donationToRemove && actionLoadingId === donationToRemove.food_id && <Loader2 className="animate-spin" />}
+              Remove donation
+            </button>
+          </>
+        }
+      >
+        <div className="px-5 py-5 sm:px-7">
+          <p className="font-semibold">{removing?.food_name}</p>
+          <p className="mt-1 text-muted-foreground">This donation will be taken off the live feed. Any pending requests will also be cancelled.</p>
+        </div>
+      </Modal>
+
       <LocationPickerModal
         isOpen={mapPickerOpen}
         onClose={() => setMapPickerOpen(false)}
@@ -1014,7 +691,6 @@ function DonorDashboard() {
         }}
       />
 
-      {/* Location Viewer Modal (My Food Listings Card Flow) */}
       {mapViewerLocation && (
         <LocationPickerModal
           isOpen={Boolean(mapViewerLocation)}

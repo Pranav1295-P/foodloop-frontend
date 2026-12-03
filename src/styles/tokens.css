@@ -1,0 +1,151 @@
+/* Colour is temperature: ember (surplus at risk) -> saffron -> pistachio -> leaf
+   (rescued), over a deep kale ink. */
+:root {
+  color-scheme: light;
+
+  --ember: #ff6b3d;
+  --saffron: #ffb42e;
+  --pistachio: #c9e56a;
+  --leaf: #2cc07a;
+  --ink: #0b1f18;
+  --ink-raised: #143128;
+  --on-ink: #f2f7ef;
+  --on-ink-muted: #a9c0b3;
+
+  --background: #eef3ee;
+  --foreground: #0c2119;
+  --card: #ffffff;
+  --card-foreground: #0c2119;
+  --primary: #0a7448;
+  --primary-foreground: #ffffff;
+  --primary-soft: #dcf2e4;
+  --secondary: #e3ebe4;
+  --secondary-foreground: #153428;
+  --muted: #e8eee8;
+  --muted-foreground: #4c6257;
+  --warning: #8a5200;
+  --warning-soft: #ffefcf;
+  --info: #1a5fae;
+  --info-soft: #e0edfb;
+  --destructive: #b8321c;
+  --destructive-foreground: #ffffff;
+  --destructive-soft: #fde6df;
+  --border: #d5dfd6;
+  --input: #c5d2c8;
+  --ring: #0a7448;
+
+  --btn-bg: var(--ink);
+  --btn-fg: var(--on-ink);
+  --btn-glow: #0d8552;
+  --glass: rgb(255 255 255 / 0.74);
+  --glass-edge: rgb(255 255 255 / 0.85);
+  --well: #e5ece6;
+  --well-shadow: inset 2px 2px 5px rgb(12 33 25 / 0.1), inset -2px -2px 5px rgb(255 255 255 / 0.9);
+  --knob-shadow: 0 2px 6px rgb(12 33 25 / 0.22), 0 0 0 1px rgb(12 33 25 / 0.04);
+  --dot: rgb(12 33 25 / 0.07);
+
+  --chart-1: #0a8f57;
+  --chart-2: #f59e0b;
+  --chart-3: #2f6fd0;
+  --chart-4: #f2682e;
+  --chart-track: #e1e9e2;
+
+  --shadow-sm-value: 0 1px 2px rgb(12 33 25 / 0.06), 0 2px 8px -2px rgb(12 33 25 / 0.07);
+  --shadow-card-value: 0 1px 2px rgb(12 33 25 / 0.05), 0 14px 34px -18px rgb(12 33 25 / 0.22);
+  --shadow-lift-value: 0 2px 4px rgb(12 33 25 / 0.06), 0 34px 60px -28px rgb(12 33 25 / 0.38);
+
+  --heat: linear-gradient(100deg, var(--ember), var(--saffron) 38%, var(--pistachio) 68%, var(--leaf));
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.5, 0.5, 1);
+}
+
+/* Administrators get the night shift: same system, its own selected values. */
+html.admin-dark {
+  color-scheme: dark;
+
+  --background: #07120e;
+  --foreground: #ecf4ee;
+  --card: #0e1e18;
+  --card-foreground: #ecf4ee;
+  --primary: #3dd68c;
+  --primary-foreground: #04140d;
+  --primary-soft: #12362a;
+  --secondary: #17302a;
+  --secondary-foreground: #dcebe2;
+  --muted: #13251f;
+  --muted-foreground: #98b3a5;
+  --warning: #ffc55c;
+  --warning-soft: #38290c;
+  --info: #7db6ff;
+  --info-soft: #10294a;
+  --destructive: #ff8a70;
+  --destructive-foreground: #2b0a03;
+  --destructive-soft: #3a1710;
+  --border: #1d372f;
+  --input: #2b4a40;
+  --ring: #3dd68c;
+
+  --btn-bg: #3dd68c;
+  --btn-fg: #04140d;
+  --btn-glow: #c9e56a;
+  --glass: rgb(16 34 27 / 0.72);
+  --glass-edge: rgb(255 255 255 / 0.07);
+  --well: #0a1813;
+  --well-shadow: inset 2px 2px 6px rgb(0 0 0 / 0.5), inset -1px -1px 2px rgb(255 255 255 / 0.04);
+  --knob-shadow: 0 2px 6px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.05);
+  --dot: rgb(255 255 255 / 0.05);
+
+  --chart-1: #1fa86b;
+  --chart-2: #c98a1a;
+  --chart-3: #4a8be8;
+  --chart-4: #e8703a;
+  --chart-track: #1a332b;
+
+  --shadow-sm-value: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-card-value: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 18px 40px -20px rgb(0 0 0 / 0.7);
+  --shadow-lift-value: 0 1px 0 rgb(255 255 255 / 0.06) inset, 0 34px 60px -24px rgb(0 0 0 / 0.85);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-ink: var(--ink);
+  --color-ink-raised: var(--ink-raised);
+  --color-on-ink: var(--on-ink);
+  --color-on-ink-muted: var(--on-ink-muted);
+  --color-ember: var(--ember);
+  --color-saffron: var(--saffron);
+  --color-pistachio: var(--pistachio);
+  --color-leaf: var(--leaf);
+  --color-well: var(--well);
+
+  --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque', 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+
+  --shadow-xs: var(--shadow-sm-value);
+  --shadow-card: var(--shadow-card-value);
+  --shadow-lift: var(--shadow-lift-value);
+
+  --radius-card: 1.75rem;
+  --radius-inner: 1.125rem;
+  --radius-control: 0.875rem;
+}

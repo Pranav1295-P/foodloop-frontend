@@ -1,46 +1,20 @@
 import { useState, useEffect, useRef } from 'react';
-import {
-  MapPin,
-  Search,
-  LocateFixed,
-  X,
-  Check,
-  Loader2,
-  Navigation,
-  Sparkles
-} from 'lucide-react';
+import { Check, Loader2, LocateFixed, MapPin, Navigation, Search } from 'lucide-react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import Modal from './ui/Modal';
 
-// Custom SVG Pin Icon styled with FoodLoop Emerald Theme
 const createPinIcon = () =>
   L.divIcon({
     className: 'custom-foodloop-pin',
-    html: `
-      <div style="
-        position: relative;
-        width: 38px;
-        height: 38px;
-        background: #10b981;
-        border: 2.5px solid #ffffff;
-        border-radius: 50% 50% 50% 0;
-        transform: rotate(-45deg);
-        box-shadow: 0 8px 16px -2px rgba(16, 185, 129, 0.45), 0 4px 6px -2px rgba(0, 0, 0, 0.2);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      ">
-        <div style="
-          transform: rotate(45deg);
-          color: white;
-          font-weight: 800;
-          font-size: 14px;
-        ">📍</div>
-      </div>
-    `,
-    iconSize: [38, 38],
-    iconAnchor: [19, 38],
-    popupAnchor: [0, -38]
+    html: `<div class="fl-pin"><svg viewBox="0 0 44 54" fill="none">
+      <path d="M22 52S4 34.5 4 21a18 18 0 1 1 36 0c0 13.5-18 31-18 31Z" fill="#0b1f18" stroke="#fff" stroke-width="2.5"/>
+      <path d="M28.5 15.8A8.5 8.5 0 1 0 30.5 21" stroke="#ffb42e" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M31.5 11.5c.4 3-.8 4.9-3.8 5.4-.4-2.9.9-4.9 3.8-5.4Z" fill="#c9e56a"/>
+    </svg></div>`,
+    iconSize: [44, 54],
+    iconAnchor: [22, 52],
+    popupAnchor: [0, -52]
   });
 
 // Quick city presets for instantaneous jump
@@ -240,15 +214,18 @@ export default function LocationPickerModal({
 
       // Invalidate size in case modal animated
       setTimeout(() => {
-        map.invalidateSize();
+        if (mapInstanceRef.current === map) map.invalidateSize();
       }, 200);
     }, 100);
 
     return () => {
       clearTimeout(timer);
       if (mapInstanceRef.current) {
+        // Leaflet finishes a zoom on a timer that remove() does not cancel.
+        mapInstanceRef.current._animatingZoom = false;
         mapInstanceRef.current.remove();
         mapInstanceRef.current = null;
+        markerRef.current = null;
       }
     };
   }, [isOpen, initialLocation]);
@@ -263,148 +240,59 @@ export default function LocationPickerModal({
     onClose();
   };
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
-      <div className="flex w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-border bg-card shadow-2xl">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b px-6 py-4">
-          <div className="flex items-center gap-2">
-            <div className="grid h-9 w-9 place-items-center rounded-xl bg-primary-soft text-primary">
-              <MapPin className="h-5 w-5" />
-            </div>
-            <div>
-              <h2 className="font-display text-lg font-bold text-foreground">{title}</h2>
-              <p className="text-xs text-muted-foreground">Click map or drag the pin to select exact coordinates</p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-2 text-muted-foreground transition hover:bg-muted hover:text-foreground"
-          >
-            <X className="h-5 w-5" />
+    <Modal
+      open={isOpen}
+      onClose={onClose}
+      size="sm:max-w-3xl"
+      icon={MapPin}
+      title={title}
+      subtitle="Click map or drag the pin to select exact coordinates"
+      footer={
+        <>
+          <button type="button" onClick={onClose} className="btn btn-secondary">Cancel</button>
+          <button type="button" onClick={handleConfirm} disabled={reverseLoading} className="btn btn-primary">
+            <Check /><span>Confirm & Use This Location</span>
           </button>
+        </>
+      }
+    >
+      <div className="space-y-3 p-5 sm:px-7">
+        <form onSubmit={handleSearch} className="flex flex-wrap gap-2.5">
+          <div className="group relative min-w-0 flex-1 basis-60">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 size-[1.1rem] -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-primary" />
+            <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} aria-label="Search for a place" placeholder="Search street, restaurant, building or locality..." className="control !pl-11" />
+          </div>
+          <button type="submit" disabled={searching || !searchQuery.trim()} className="btn btn-primary">{searching ? <Loader2 className="animate-spin" /> : 'Search'}</button>
+          <button type="button" onClick={handleUseGPS} disabled={gpsLoading} title="Locate my GPS position" className="btn btn-secondary">
+            {gpsLoading ? <Loader2 className="animate-spin" /> : <LocateFixed />}<span>My GPS</span>
+          </button>
+        </form>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-semibold text-muted-foreground">Quick areas</span>
+          {POPULAR_PRESETS.map((p) => (
+            <button key={p.name} type="button" onClick={() => updateLocation(p.lat, p.lon)} className="chip">{p.name}</button>
+          ))}
         </div>
+        {errorMsg && <p role="alert" className="shake text-sm font-medium text-destructive">{errorMsg}</p>}
+      </div>
 
-        {/* Search & Actions Bar */}
-        <div className="border-b bg-muted/30 p-4 space-y-2.5">
-          <form onSubmit={handleSearch} className="flex gap-2">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search street, restaurant, building or locality..."
-                className="flex h-10 w-full rounded-xl border border-input bg-card pl-9 pr-3 text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={searching || !searchQuery.trim()}
-              className="btn-primary h-10 px-4 text-xs font-semibold"
-            >
-              {searching ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Search'}
-            </button>
-            <button
-              type="button"
-              onClick={handleUseGPS}
-              disabled={gpsLoading}
-              className="btn-secondary h-10 gap-1.5 px-3.5 text-xs font-semibold text-primary"
-              title="Locate my GPS position"
-            >
-              {gpsLoading ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <LocateFixed className="h-4 w-4" />
-              )}
-              <span className="hidden sm:inline">My GPS</span>
-            </button>
-          </form>
-
-          {/* Quick Area Presets */}
-          <div className="flex flex-wrap items-center gap-1.5 pt-1">
-            <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-              Quick Areas:
-            </span>
-            {POPULAR_PRESETS.map((p) => (
-              <button
-                key={p.name}
-                type="button"
-                onClick={() => updateLocation(p.lat, p.lon)}
-                className="rounded-md border border-input bg-card px-2 py-0.5 text-[11px] font-medium text-foreground transition hover:bg-secondary hover:text-primary"
-              >
-                {p.name}
-              </button>
-            ))}
-          </div>
-
-          {errorMsg && (
-            <p className="text-xs font-medium text-destructive pt-1">{errorMsg}</p>
-          )}
-        </div>
-
-        {/* Map Viewport Container */}
-        <div className="relative h-80 w-full bg-muted">
-          <div ref={mapContainerRef} className="h-full w-full" />
-
-          {/* Floating Crosshair Center Indicator */}
-          <div className="pointer-events-none absolute bottom-3 right-3 rounded-lg border border-border/60 bg-card/90 px-2.5 py-1 text-[11px] font-mono text-muted-foreground shadow-sm backdrop-blur-xs">
-            {coords.lat.toFixed(5)}, {coords.lon.toFixed(5)}
-          </div>
-        </div>
-
-        {/* Selected Address Preview Strip */}
-        <div className="border-t bg-card p-4">
-          <div className="flex items-start gap-3 rounded-2xl border border-primary/20 bg-primary-soft/30 p-3">
-            <div className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground shadow-xs">
-              <Navigation className="h-4 w-4" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-primary">
-                  Selected Pickup / Hub Address
-                </span>
-                {reverseLoading && <Loader2 className="h-3 w-3 animate-spin text-primary" />}
-              </div>
-              <p className="mt-0.5 text-xs font-semibold text-foreground leading-snug break-words">
-                {reverseLoading ? 'Resolving street address...' : address || 'No address resolved'}
-              </p>
-              <p className="mt-0.5 text-[10px] text-muted-foreground font-mono">
-                Coordinates: {coords.lat.toFixed(5)} N, {coords.lon.toFixed(5)} E
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Footer Actions */}
-        <div className="flex items-center justify-between border-t bg-muted/20 px-6 py-4">
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Sparkles className="h-3.5 w-3.5 text-primary" />
-            <span>Accurate to exact building & street</span>
-          </div>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="btn-secondary h-10 px-4 text-xs font-semibold"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={handleConfirm}
-              disabled={reverseLoading}
-              className="btn-primary h-10 gap-1.5 px-5 text-xs font-semibold"
-            >
-              <Check className="h-4 w-4" />
-              <span>Confirm & Use This Location</span>
-            </button>
-          </div>
+      <div className="fl-map relative isolate h-64 w-full bg-muted sm:h-80" data-lenis-prevent>
+        <div ref={mapContainerRef} className="h-full w-full" />
+        <div className="tnum pointer-events-none absolute right-3 top-3 z-[500] rounded-full bg-ink/85 px-3 py-1.5 text-sm font-semibold text-on-ink backdrop-blur">
+          {coords.lat.toFixed(5)}, {coords.lon.toFixed(5)}
         </div>
       </div>
-    </div>
+
+      <div className="flex items-start gap-3.5 p-5 sm:px-7">
+        <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-primary-soft text-primary">{reverseLoading ? <Loader2 className="size-5 animate-spin" /> : <Navigation className="size-5" />}</span>
+        <div className="min-w-0 flex-1" aria-live="polite">
+          <p className="label text-primary">Selected Pickup / Hub Address</p>
+          <p className="font-semibold leading-snug text-foreground break-words">{reverseLoading ? 'Resolving street address...' : address || 'No address resolved'}</p>
+          <p className="hint tnum mt-0.5">Coordinates: {coords.lat.toFixed(5)} N, {coords.lon.toFixed(5)} E</p>
+        </div>
+      </div>
+    </Modal>
   );
 }

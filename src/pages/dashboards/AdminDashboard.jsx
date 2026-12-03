@@ -1,22 +1,111 @@
 import { useState, useEffect } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import API from '../../services/api';
-import {
-  Users,
-  Package,
-  FileText,
-  BarChart2,
-  CheckCircle2,
-  RefreshCw,
-  Search,
-  UserPlus,
-  Trash2,
-  X,
-  ChevronLeft,
-  ChevronRight,
-  MapPin
-} from 'lucide-react';
-import { StatusBadge, StatCard, EmptyState, ErrorAlert } from '../../components/StatusBadge';
+import { BarChart2, FileText, HeartHandshake, Inbox, MapPin, Package, RefreshCw, Search, ShieldCheck, Trash2, UserPlus, Users } from 'lucide-react';
+import { StatusBadge, StatCard, EmptyState, ErrorAlert, SuccessNote } from '../../components/StatusBadge';
+import SplitBar from '../../components/charts/SplitBar.jsx';
+import Reveal from '../../components/motion/Reveal.jsx';
+import Field from '../../components/ui/Field.jsx';
+import Modal from '../../components/ui/Modal.jsx';
+import PageHeader from '../../components/ui/PageHeader.jsx';
+import Pagination from '../../components/ui/Pagination.jsx';
+import Select from '../../components/ui/Select.jsx';
+import { RowSkeletons, Skeleton } from '../../components/ui/Skeleton.jsx';
+import Tabs from '../../components/ui/Tabs.jsx';
+import { confirm, toast } from '../../lib/feedback';
 import { formatDate } from '../../utils/format';
+
+const TABS = [
+  { id: 'overview', label: 'System Overview', icon: BarChart2 },
+  { id: 'users', label: 'Manage Users', icon: Users },
+  { id: 'listings', label: 'Food Listings', icon: Package },
+  { id: 'requests', label: 'Food Requests', icon: FileText }
+];
+
+const USER_ACTION_NOTES = {
+  suspend: 'They lose access until an administrator reactivates the account.',
+  deactivate: 'The account is switched off until an administrator reactivates it.',
+  reactivate: 'They can sign in again straight away.'
+};
+
+const ROLE_FILTERS = [
+  { value: '', label: 'All Roles' },
+  { value: 'DONOR', label: 'Donors' },
+  { value: 'RECEIVER', label: 'Receivers' },
+  { value: 'ADMIN', label: 'Admins' }
+];
+const USER_STATUS_FILTERS = [
+  { value: '', label: 'All Statuses' },
+  { value: 'ACTIVE', label: 'Active' },
+  { value: 'SUSPENDED', label: 'Suspended' },
+  { value: 'DEACTIVATED', label: 'Deactivated' }
+];
+const LISTING_STATUS_FILTERS = [
+  { value: '', label: 'All Statuses' },
+  { value: 'AVAILABLE', label: 'Available' },
+  { value: 'PARTIALLY_RESERVED', label: 'Partially reserved' },
+  { value: 'RESERVED', label: 'Reserved' },
+  { value: 'PENDING_APPROVAL', label: 'Pending Approval' },
+  { value: 'COMPLETED', label: 'Completed' },
+  { value: 'EXPIRED', label: 'Expired' },
+  { value: 'CANCELLED', label: 'Cancelled' },
+  { value: 'REJECTED', label: 'Rejected' }
+];
+const REQUEST_STATUS_FILTERS = [
+  { value: '', label: 'All Statuses' },
+  { value: 'PENDING', label: 'Pending' },
+  { value: 'APPROVED', label: 'Approved' },
+  { value: 'REJECTED', label: 'Rejected' },
+  { value: 'CANCELLED', label: 'Cancelled' },
+  { value: 'COMPLETED', label: 'Completed' }
+];
+const ROLE_OPTIONS = [
+  { value: 'RECEIVER', label: 'Receiver (NGO)' },
+  { value: 'DONOR', label: 'Donor (Provider)' }
+];
+const ACCOUNT_OPTIONS = {
+  DONOR: [
+    { value: 'RESTAURANT', label: 'Restaurant' },
+    { value: 'HOTEL', label: 'Hotel' },
+    { value: 'SUPERMARKET', label: 'Supermarket' },
+    { value: 'INDIVIDUAL', label: 'Individual' }
+  ],
+  RECEIVER: [
+    { value: 'NGO', label: 'NGO' },
+    { value: 'INDIVIDUAL', label: 'Individual' }
+  ]
+};
+
+function FilterBar({ placeholder, search, onSearch, onFilter, children }) {
+  return (
+    <div className="glass relative z-10 flex flex-wrap items-center gap-3 p-3">
+      <div className="group relative min-w-0 flex-1 basis-64">
+        <Search className="pointer-events-none absolute left-3.5 top-1/2 size-[1.1rem] -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-primary" />
+        <input type="text" aria-label={placeholder} placeholder={placeholder} value={search} onChange={onSearch} className="control !pl-11" />
+      </div>
+      {children}
+      <button type="button" onClick={onFilter} className="btn btn-primary max-sm:w-full">Filter</button>
+    </div>
+  );
+}
+
+// Rows stay on screen (dimmed) while a filter reloads, so the page never jumps.
+function TableShell({ loading, hasRows, empty, children }) {
+  return (
+    <div className="card overflow-hidden">
+      {loading && <motion.div aria-hidden="true" className="absolute inset-x-0 top-0 z-[1] h-0.5 origin-left" style={{ background: 'var(--heat)' }} initial={{ scaleX: 0 }} animate={{ scaleX: 0.9 }} transition={{ duration: 1.2, ease: 'easeOut' }} />}
+      {loading && !hasRows ? <RowSkeletons count={6} /> : hasRows ? (
+        <div className={`overflow-x-auto transition-opacity duration-300 ${loading ? 'opacity-50' : ''}`}>{children}</div>
+      ) : (
+        <div className="p-5"><EmptyState icon={Inbox} title={empty} text="Try adjusting your search or filters." /></div>
+      )}
+    </div>
+  );
+}
+
+const Place = ({ text, fallback }) => text
+  ? <span className="flex items-start gap-2"><MapPin className="mt-1 size-4 shrink-0 text-primary" /><span>{text}</span></span>
+  : <span className="text-muted-foreground">{fallback}</span>;
 
 function AdminDashboard() {
   const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'users' | 'listings' | 'requests'
@@ -205,13 +294,14 @@ function AdminDashboard() {
   }, [activeTab, requestsPage, requestFilters, refreshRequestsCounter]);
 
   const handleUserStatusAction = async (userId, action) => {
-    if (!window.confirm(`Are you sure you want to ${action} this user?`)) return;
+    if (!(await confirm({ title: `Are you sure you want to ${action} this user?`, text: USER_ACTION_NOTES[action], confirmLabel: `Yes, ${action}`, tone: action === 'reactivate' ? 'primary' : 'danger' }))) return;
     setUserActionId(userId);
     try {
       await API.patch(`/admin/users/${userId}/${action}`);
       setRefreshUsersCounter((c) => c + 1);
+      toast.success(`User ${action}${action.endsWith('e') ? 'd' : 'ed'}`);
     } catch (err) {
-      alert(err.response?.data?.message || `Failed to ${action} user`);
+      toast.error(err.response?.data?.message || `Failed to ${action} user`);
     } finally {
       setUserActionId(null);
     }
@@ -253,13 +343,14 @@ function AdminDashboard() {
 
   const handleListingAction = async (listingId, action) => {
     if (action === 'delete') {
-      if (!window.confirm('Are you sure you want to delete this listing permanently?')) return;
+      if (!(await confirm({ title: 'Are you sure you want to delete this listing permanently?', text: 'It disappears for providers and receivers. This cannot be undone.', confirmLabel: 'Yes, delete', tone: 'danger' }))) return;
       setListingActionId(listingId);
       try {
         await API.delete(`/admin/food-listings/${listingId}`);
         setRefreshListingsCounter((c) => c + 1);
+        toast.success('Listing deleted');
       } catch (err) {
-        alert(err.response?.data?.message || 'Failed to delete listing');
+        toast.error(err.response?.data?.message || 'Failed to delete listing');
       } finally {
         setListingActionId(null);
       }
@@ -270,8 +361,9 @@ function AdminDashboard() {
     try {
       await API.patch(`/admin/food-listings/${listingId}/${action}`);
       setRefreshListingsCounter((c) => c + 1);
+      toast.success(`Listing ${action === 'approve' ? 'approved' : 'rejected'}`);
     } catch (err) {
-      alert(err.response?.data?.message || `Failed to ${action} listing`);
+      toast.error(err.response?.data?.message || `Failed to ${action} listing`);
     } finally {
       setListingActionId(null);
     }
@@ -282,8 +374,9 @@ function AdminDashboard() {
     try {
       await API.patch(`/admin/food-requests/${requestId}/${action}`);
       setRefreshRequestsCounter((c) => c + 1);
+      toast.success(`Request ${action === 'approve' ? 'approved' : 'rejected'}`);
     } catch (err) {
-      alert(err.response?.data?.message || `Failed to ${action} request`);
+      toast.error(err.response?.data?.message || `Failed to ${action} request`);
     } finally {
       setRequestActionId(null);
     }
@@ -294,766 +387,275 @@ function AdminDashboard() {
   const requestStats = (stats && (stats.requests || stats.requestStats)) || {};
   const donationStats = (stats && (stats.donations || stats.donationStats)) || {};
 
+  // --- presentation only from here down
+  const n = (v) => Number(v) || 0;
+  const reserved = n(foodStats.partiallyReserved) + n(foodStats.reservedFood);
+  const otherFood = Math.max(0, n(foodStats.totalFoodListings) - n(foodStats.availableFood) - reserved - n(foodStats.completedFood));
+  const otherRequests = Math.max(0, n(requestStats.totalRequests) - n(requestStats.pendingRequests) - n(requestStats.completedRequests));
+
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8">
-      {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <p className="text-sm text-muted-foreground">Admin Control Panel</p>
-            <span className="rounded-full bg-warning-soft px-2.5 py-0.5 text-xs font-bold text-warning">
-              ADMIN
-            </span>
-          </div>
-          <h1 className="font-display text-3xl font-bold text-foreground">
-            Hi, {user?.name || 'Administrator'}
-          </h1>
-        </div>
-      </div>
+    <div className="mx-auto max-w-7xl px-4 pb-20 pt-32 sm:px-6 sm:pt-36">
+      <PageHeader icon={ShieldCheck} eyebrow="Admin Control Panel" title={`Hi, ${user?.name || 'Administrator'}`} text="Watch the platform, approve listings, and keep every handoff moving." />
 
-      {/* Tabs */}
-      <div className="mt-6 flex gap-1 border-b pb-2 overflow-x-auto">
-        <button
-          onClick={() => setActiveTab('overview')}
-          className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold transition ${
-            activeTab === 'overview'
-              ? 'bg-secondary text-secondary-foreground shadow-xs'
-              : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
-          }`}
-        >
-          <BarChart2 className="h-4 w-4" />
-          <span>System Overview</span>
-        </button>
+      <Tabs label="Admin sections" items={TABS} value={activeTab} onChange={setActiveTab} className="mt-9" />
 
-        <button
-          onClick={() => setActiveTab('users')}
-          className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold transition ${
-            activeTab === 'users'
-              ? 'bg-secondary text-secondary-foreground shadow-xs'
-              : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
-          }`}
-        >
-          <Users className="h-4 w-4" />
-          <span>Manage Users</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('listings')}
-          className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold transition ${
-            activeTab === 'listings'
-              ? 'bg-secondary text-secondary-foreground shadow-xs'
-              : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
-          }`}
-        >
-          <Package className="h-4 w-4" />
-          <span>Food Listings</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('requests')}
-          className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold transition ${
-            activeTab === 'requests'
-              ? 'bg-secondary text-secondary-foreground shadow-xs'
-              : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
-          }`}
-        >
-          <FileText className="h-4 w-4" />
-          <span>Food Requests</span>
-        </button>
-      </div>
-
-      {/* TAB 1: OVERVIEW */}
-      {activeTab === 'overview' && (
-        <div className="mt-6 space-y-6">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-xl font-bold text-foreground">Platform Analytics</h2>
-            <button
-              onClick={() => setRefreshStatsCounter((c) => c + 1)}
-              disabled={loadingStats}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-input bg-card px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-secondary"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${loadingStats ? 'animate-spin' : ''}`} />
-              <span>Refresh</span>
-            </button>
-          </div>
-
-          {statsError && <ErrorAlert message={statsError} />}
-
-          {stats && (
-            <div className="space-y-6">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
-                  Users
-                </p>
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                  <StatCard label="Total Users" value={userStats.totalUsers || 0} />
-                  <StatCard label="Donors" value={userStats.totalDonors || 0} />
-                  <StatCard label="Receivers" value={userStats.totalReceivers || 0} />
-                  <StatCard label="Admins" value={userStats.totalAdmins || 0} />
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div key={activeTab} initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.22 }} className="mt-8 space-y-5">
+          {activeTab === 'overview' && (
+            <>
+              <div className="flex items-center justify-between gap-4">
+                <h2 className="heading text-2xl sm:text-3xl">Platform Analytics</h2>
+                <button type="button" onClick={() => setRefreshStatsCounter((c) => c + 1)} disabled={loadingStats} className="btn btn-secondary btn-sm"><RefreshCw className={loadingStats ? 'animate-spin' : ''} /><span>Refresh</span></button>
+              </div>
+              <ErrorAlert message={statsError} />
+              {!stats && loadingStats && (
+                <div role="status" aria-label="Loading" className="space-y-5">
+                  <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-40 !rounded-[1.75rem]" />)}</div>
+                  <div className="grid gap-5 lg:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-64 !rounded-[1.75rem]" />)}</div>
                 </div>
-              </div>
-
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
-                  Food Listings
-                </p>
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                  <StatCard label="Total Listings" value={foodStats.totalFoodListings || 0} />
-                  <StatCard label="Available" value={foodStats.availableFood || 0} />
-                  <StatCard
-                    label="Reserved"
-                    value={
-                      (Number(foodStats.partiallyReserved) || 0) +
-                      (Number(foodStats.reservedFood) || 0)
-                    }
-                  />
-                  <StatCard label="Completed" value={foodStats.completedFood || 0} />
-                </div>
-              </div>
-
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
-                  Impact
-                </p>
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                  <StatCard label="Total Requests" value={requestStats.totalRequests || 0} />
-                  <StatCard label="Pending Review" value={requestStats.pendingRequests || 0} />
-                  <StatCard label="Fulfilled" value={requestStats.completedRequests || 0} />
-                  <StatCard label="Rescued Units" value={donationStats.totalQuantityDonated || 0} />
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* TAB 2: MANAGE USERS */}
-      {activeTab === 'users' && (
-        <div className="mt-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-display text-xl font-bold text-foreground">User Management</h2>
-            <button
-              onClick={() => setShowCreateUserModal(true)}
-              className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-xs hover:bg-primary/90"
-            >
-              <UserPlus className="h-4 w-4" />
-              <span>Add User</span>
-            </button>
-          </div>
-
-          {/* Filter Bar */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative flex-1 min-w-[200px]">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <input
-                type="text"
-                placeholder="Search by name, email, phone..."
-                value={userFilters.search}
-                onChange={(e) => setUserFilters((p) => ({ ...p, search: e.target.value }))}
-                className="flex h-9 w-full rounded-md border border-input bg-card pl-9 pr-3 text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              />
-            </div>
-
-            <select
-              value={userFilters.role}
-              onChange={(e) => setUserFilters((p) => ({ ...p, role: e.target.value }))}
-              className="flex h-9 rounded-md border border-input bg-card px-2.5 text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            >
-              <option value="">All Roles</option>
-              <option value="DONOR">Donors</option>
-              <option value="RECEIVER">Receivers</option>
-              <option value="ADMIN">Admins</option>
-            </select>
-
-            <select
-              value={userFilters.status}
-              onChange={(e) => setUserFilters((p) => ({ ...p, status: e.target.value }))}
-              className="flex h-9 rounded-md border border-input bg-card px-2.5 text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            >
-              <option value="">All Statuses</option>
-              <option value="ACTIVE">Active</option>
-              <option value="SUSPENDED">Suspended</option>
-              <option value="DEACTIVATED">Deactivated</option>
-            </select>
-
-            <button
-              onClick={() => {
-                setUsersPage(1);
-                setRefreshUsersCounter((c) => c + 1);
-              }}
-              className="inline-flex h-9 items-center justify-center rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground shadow-xs hover:bg-primary/90"
-            >
-              Filter
-            </button>
-          </div>
-
-          {usersError && <ErrorAlert message={usersError} />}
-
-          {/* Table */}
-          <div className="overflow-x-auto rounded-2xl border bg-card shadow-card">
-            {loadingUsers ? (
-              <div className="flex justify-center py-12 text-muted-foreground">
-                <RefreshCw className="h-6 w-6 animate-spin" />
-              </div>
-            ) : usersList.length > 0 ? (
-              <table className="w-full text-left text-sm">
-                <thead className="border-b bg-muted/50 text-xs font-semibold text-muted-foreground">
-                  <tr>
-                    <th className="p-3">ID</th>
-                    <th className="p-3">Name</th>
-                    <th className="p-3">Email</th>
-                    <th className="p-3">Role</th>
-                    <th className="p-3 min-w-[220px]">
-                      <div className="flex items-center gap-1.5 text-primary">
-                        <MapPin className="h-3.5 w-3.5 shrink-0" />
-                        <span className="text-muted-foreground">Address</span>
-                      </div>
-                    </th>
-                    <th className="p-3">Status</th>
-                    <th className="p-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {usersList.map((u) => (
-                    <tr key={u.user_id} className="hover:bg-muted/30">
-                      <td className="p-3 text-xs text-muted-foreground">#{u.user_id}</td>
-                      <td className="p-3 font-semibold text-foreground">{u.name}</td>
-                      <td className="p-3 text-muted-foreground">{u.email}</td>
-                      <td className="p-3">
-                        <span className="rounded-md bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground">
-                          {u.role}
-                        </span>
-                      </td>
-                      <td className="p-3 text-xs min-w-[220px]">
-                        {u.address ? (
-                          <div className="flex items-start gap-1.5 text-foreground">
-                            <MapPin className="h-3.5 w-3.5 shrink-0 text-primary mt-0.5" />
-                            <span className="font-medium">{u.address}</span>
-                          </div>
-                        ) : (
-                          <span className="text-muted-foreground/50 italic">Not set</span>
-                        )}
-                      </td>
-                      <td className="p-3">
-                        <StatusBadge status={u.account_status} />
-                      </td>
-                      <td className="p-3 text-right">
-                        {Number(u.user_id) === Number(user?.user_id) ? (
-                          <span className="text-xs text-muted-foreground">Current account</span>
-                        ) : u.account_status === 'ACTIVE' ? (
-                          <div className="inline-flex gap-1.5">
-                            <button
-                              onClick={() => handleUserStatusAction(u.user_id, 'suspend')}
-                              disabled={userActionId === u.user_id}
-                              className="rounded-md border border-warning/30 bg-warning-soft px-2 py-1 text-xs font-semibold text-warning hover:bg-warning/20"
-                            >
-                              Suspend
-                            </button>
-                            <button
-                              onClick={() => handleUserStatusAction(u.user_id, 'deactivate')}
-                              disabled={userActionId === u.user_id}
-                              className="rounded-md border border-destructive/30 bg-destructive/10 px-2 py-1 text-xs font-semibold text-destructive hover:bg-destructive/20"
-                            >
-                              Deactivate
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            onClick={() => handleUserStatusAction(u.user_id, 'reactivate')}
-                            disabled={userActionId === u.user_id}
-                            className="rounded-md border border-primary/30 bg-primary-soft px-2 py-1 text-xs font-semibold text-primary hover:bg-primary/20"
-                          >
-                            Reactivate
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <div className="p-6">
-                <EmptyState title="No users found" text="Try adjusting your search or filters." />
-              </div>
-            )}
-          </div>
-
-          {/* Users Pagination */}
-          {usersPagination.totalPages > 1 && (
-            <div className="flex items-center justify-between text-xs text-muted-foreground pt-2">
-              <span>
-                Total {usersPagination.totalUsers} users • Page {usersPage} of {usersPagination.totalPages}
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={() => setUsersPage((p) => Math.max(1, p - 1))}
-                  disabled={usersPage <= 1}
-                  className="rounded-md border border-input p-1 hover:bg-secondary disabled:opacity-40"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <button
-                  onClick={() => setUsersPage((p) => Math.min(usersPagination.totalPages, p + 1))}
-                  disabled={usersPage >= usersPagination.totalPages}
-                  className="rounded-md border border-input p-1 hover:bg-secondary disabled:opacity-40"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* TAB 3: FOOD LISTINGS */}
-      {activeTab === 'listings' && (
-        <div className="mt-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-display text-xl font-bold text-foreground">Food Listings Administration</h2>
-            <button
-              onClick={() => {
-                setListingsPage(1);
-                setRefreshListingsCounter((c) => c + 1);
-              }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-input bg-card px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-secondary"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${loadingListings ? 'animate-spin' : ''}`} />
-              <span>Refresh</span>
-            </button>
-          </div>
-
-          {/* Filter Bar */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative flex-1 min-w-[200px]">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <input
-                type="text"
-                placeholder="Search food by name or provider..."
-                value={listingFilters.search}
-                onChange={(e) => setListingFilters((p) => ({ ...p, search: e.target.value }))}
-                className="flex h-9 w-full rounded-md border border-input bg-card pl-9 pr-3 text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              />
-            </div>
-
-            <select
-              value={listingFilters.status}
-              onChange={(e) => setListingFilters((p) => ({ ...p, status: e.target.value }))}
-              className="flex h-9 rounded-md border border-input bg-card px-2.5 text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            >
-              <option value="">All Statuses</option>
-              <option value="AVAILABLE">Available</option>
-              <option value="PARTIALLY_RESERVED">Partially reserved</option>
-              <option value="RESERVED">Reserved</option>
-              <option value="PENDING_APPROVAL">Pending Approval</option>
-              <option value="COMPLETED">Completed</option>
-              <option value="EXPIRED">Expired</option>
-              <option value="CANCELLED">Cancelled</option>
-              <option value="REJECTED">Rejected</option>
-            </select>
-
-            <button
-              onClick={() => {
-                setListingsPage(1);
-                setRefreshListingsCounter((c) => c + 1);
-              }}
-              className="inline-flex h-9 items-center justify-center rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground shadow-xs hover:bg-primary/90"
-            >
-              Filter
-            </button>
-          </div>
-
-          {listingsError && <ErrorAlert message={listingsError} />}
-
-          <div className="overflow-x-auto rounded-2xl border bg-card shadow-card">
-            {loadingListings ? (
-              <div className="flex justify-center py-12 text-muted-foreground">
-                <RefreshCw className="h-6 w-6 animate-spin" />
-              </div>
-            ) : listings.length > 0 ? (
-              <table className="w-full text-left text-sm">
-                <thead className="border-b bg-muted/50 text-xs font-semibold text-muted-foreground">
-                  <tr>
-                    <th className="p-3">ID</th>
-                    <th className="p-3">Food Item</th>
-                    <th className="p-3">Provider</th>
-                    <th className="p-3 min-w-[260px]">
-                      <div className="flex items-center gap-1.5 text-primary">
-                        <MapPin className="h-3.5 w-3.5 shrink-0" />
-                        <span className="text-muted-foreground">Pickup Address</span>
-                      </div>
-                    </th>
-                    <th className="p-3">Quantity</th>
-                    <th className="p-3">Expiry</th>
-                    <th className="p-3">Status</th>
-                    <th className="p-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {listings.map((item) => (
-                    <tr key={item.food_id} className="hover:bg-muted/30">
-                      <td className="p-3 text-xs text-muted-foreground">#{item.food_id}</td>
-                      <td className="p-3 font-semibold text-foreground">{item.food_name}</td>
-                      <td className="p-3 text-muted-foreground">{item.donor_name}</td>
-                      <td className="p-3 text-xs min-w-[260px]">
-                        <div className="flex items-start gap-1.5 text-foreground">
-                          <MapPin className="h-3.5 w-3.5 shrink-0 text-primary mt-0.5" />
-                          <span className="font-medium">{item.location || 'Location not specified'}</span>
-                        </div>
-                      </td>
-                      <td className="p-3 text-primary font-medium">
-                        {item.quantity_available} {item.unit}
-                      </td>
-                      <td className="p-3 text-xs text-muted-foreground">{formatDate(item.expiry_at)}</td>
-                      <td className="p-3">
-                        <StatusBadge status={item.status} />
-                      </td>
-                      <td className="p-3 text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          {item.status === 'PENDING_APPROVAL' && (
-                            <>
-                              <button
-                                onClick={() => handleListingAction(item.food_id, 'approve')}
-                                disabled={listingActionId === item.food_id}
-                                className="rounded-md bg-primary px-2 py-1 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
-                              >
-                                Approve
-                              </button>
-                              <button
-                                onClick={() => handleListingAction(item.food_id, 'reject')}
-                                disabled={listingActionId === item.food_id}
-                                className="rounded-md border border-destructive/30 bg-destructive/10 px-2 py-1 text-xs font-semibold text-destructive hover:bg-destructive/20"
-                              >
-                                Reject
-                              </button>
-                            </>
-                          )}
-                          <button
-                            onClick={() => handleListingAction(item.food_id, 'delete')}
-                            disabled={listingActionId === item.food_id}
-                            className="rounded-md p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                            title="Delete"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <div className="p-6">
-                <EmptyState title="No food listings found" text="Try adjusting your search or filters." />
-              </div>
-            )}
-          </div>
-
-          {/* Listings Pagination */}
-          {listingsPagination.totalPages > 1 && (
-            <div className="flex items-center justify-between text-xs text-muted-foreground pt-2">
-              <span>
-                Total {listingsPagination.total} listings • Page {listingsPage} of {listingsPagination.totalPages}
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={() => setListingsPage((p) => Math.max(1, p - 1))}
-                  disabled={listingsPage <= 1}
-                  className="rounded-md border border-input p-1 hover:bg-secondary disabled:opacity-40"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <button
-                  onClick={() => setListingsPage((p) => Math.min(listingsPagination.totalPages, p + 1))}
-                  disabled={listingsPage >= listingsPagination.totalPages}
-                  className="rounded-md border border-input p-1 hover:bg-secondary disabled:opacity-40"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* TAB 4: FOOD REQUESTS */}
-      {activeTab === 'requests' && (
-        <div className="mt-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-display text-xl font-bold text-foreground">Food Requests Oversight</h2>
-            <button
-              onClick={() => {
-                setRequestsPage(1);
-                setRefreshRequestsCounter((c) => c + 1);
-              }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-input bg-card px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-secondary"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${loadingRequests ? 'animate-spin' : ''}`} />
-              <span>Refresh</span>
-            </button>
-          </div>
-
-          {/* Filter Bar */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative flex-1 min-w-[200px]">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <input
-                type="text"
-                placeholder="Search requests by food, receiver, or donor..."
-                value={requestFilters.search}
-                onChange={(e) => setRequestFilters((p) => ({ ...p, search: e.target.value }))}
-                className="flex h-9 w-full rounded-md border border-input bg-card pl-9 pr-3 text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              />
-            </div>
-
-            <select
-              value={requestFilters.status}
-              onChange={(e) => setRequestFilters((p) => ({ ...p, status: e.target.value }))}
-              className="flex h-9 rounded-md border border-input bg-card px-2.5 text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            >
-              <option value="">All Statuses</option>
-              <option value="PENDING">Pending</option>
-              <option value="APPROVED">Approved</option>
-              <option value="REJECTED">Rejected</option>
-              <option value="CANCELLED">Cancelled</option>
-              <option value="COMPLETED">Completed</option>
-            </select>
-
-            <button
-              onClick={() => {
-                setRequestsPage(1);
-                setRefreshRequestsCounter((c) => c + 1);
-              }}
-              className="inline-flex h-9 items-center justify-center rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground shadow-xs hover:bg-primary/90"
-            >
-              Filter
-            </button>
-          </div>
-
-          {requestsError && <ErrorAlert message={requestsError} />}
-
-          <div className="overflow-x-auto rounded-2xl border bg-card shadow-card">
-            {loadingRequests ? (
-              <div className="flex justify-center py-12 text-muted-foreground">
-                <RefreshCw className="h-6 w-6 animate-spin" />
-              </div>
-            ) : requests.length > 0 ? (
-              <table className="w-full text-left text-sm">
-                <thead className="border-b bg-muted/50 text-xs font-semibold text-muted-foreground">
-                  <tr>
-                    <th className="p-3">Req ID</th>
-                    <th className="p-3">Food Item</th>
-                    <th className="p-3">Receiver</th>
-                    <th className="p-3 min-w-[260px]">
-                      <div className="flex items-center gap-1.5 text-primary">
-                        <MapPin className="h-3.5 w-3.5 shrink-0" />
-                        <span className="text-muted-foreground">Delivery Hub Address</span>
-                      </div>
-                    </th>
-                    <th className="p-3">Donor</th>
-                    <th className="p-3">Status</th>
-                    <th className="p-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {requests.map((r) => (
-                    <tr key={r.request_id} className="hover:bg-muted/30">
-                      <td className="p-3 text-xs text-muted-foreground">#{r.request_id}</td>
-                      <td className="p-3 font-semibold text-foreground">{r.food_name}</td>
-                      <td className="p-3 text-muted-foreground">{r.receiver_name}</td>
-                      <td className="p-3 text-xs min-w-[260px]">
-                        <div className="flex items-start gap-1.5 text-foreground">
-                          <MapPin className="h-3.5 w-3.5 shrink-0 text-primary mt-0.5" />
-                          <span className="font-medium">{r.receiver_address || 'Address pending'}</span>
-                        </div>
-                      </td>
-                      <td className="p-3 text-muted-foreground">{r.donor_name}</td>
-                      <td className="p-3">
-                        <StatusBadge status={r.request_status} />
-                      </td>
-                      <td className="p-3 text-right">
-                        {r.request_status === 'PENDING' && (
-                          <div className="inline-flex gap-1.5">
-                            <button
-                              onClick={() => handleRequestAction(r.request_id, 'approve')}
-                              disabled={requestActionId === r.request_id}
-                              className="rounded-md bg-primary px-2 py-1 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
-                            >
-                              Approve
-                            </button>
-                            <button
-                              onClick={() => handleRequestAction(r.request_id, 'reject')}
-                              disabled={requestActionId === r.request_id}
-                              className="rounded-md border border-destructive/30 bg-destructive/10 px-2 py-1 text-xs font-semibold text-destructive hover:bg-destructive/20"
-                            >
-                              Reject
-                            </button>
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <div className="p-6">
-                <EmptyState title="No food requests found" text="Try adjusting your search or filters." />
-              </div>
-            )}
-          </div>
-
-          {/* Requests Pagination */}
-          {requestsPagination.totalPages > 1 && (
-            <div className="flex items-center justify-between text-xs text-muted-foreground pt-2">
-              <span>
-                Total {requestsPagination.total} requests • Page {requestsPage} of {requestsPagination.totalPages}
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={() => setRequestsPage((p) => Math.max(1, p - 1))}
-                  disabled={requestsPage <= 1}
-                  className="rounded-md border border-input p-1 hover:bg-secondary disabled:opacity-40"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <button
-                  onClick={() => setRequestsPage((p) => Math.min(requestsPagination.totalPages, p + 1))}
-                  disabled={requestsPage >= requestsPagination.totalPages}
-                  className="rounded-md border border-input p-1 hover:bg-secondary disabled:opacity-40"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Create User Modal */}
-      {showCreateUserModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-2xl border bg-card p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b pb-4">
-              <h2 className="font-display text-xl font-bold text-foreground">Create User Account</h2>
-              <button
-                onClick={() => setShowCreateUserModal(false)}
-                className="rounded-lg p-1 text-muted-foreground hover:bg-muted"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            {createUserMsg.text && (
-              <div className="mt-4">
-                {createUserMsg.type === 'success' ? (
-                  <div className="flex items-center gap-2 rounded-xl border border-primary/30 bg-primary-soft p-3 text-sm font-medium text-primary">
-                    <CheckCircle2 className="h-4 w-4" />
-                    <span>{createUserMsg.text}</span>
+              )}
+              {stats && (
+                <>
+                  <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                    <Reveal><StatCard feature label="Pending Review" value={requestStats.pendingRequests || 0} icon={Inbox} subtext="food requests" /></Reveal>
+                    <Reveal delay={0.06}><StatCard label="Total Users" value={userStats.totalUsers || 0} icon={Users} /></Reveal>
+                    <Reveal delay={0.12}><StatCard label="Total Listings" value={foodStats.totalFoodListings || 0} icon={Package} /></Reveal>
+                    <Reveal delay={0.18}><StatCard label="Rescued Units" value={donationStats.totalQuantityDonated || 0} icon={HeartHandshake} /></Reveal>
                   </div>
-                ) : (
-                  <ErrorAlert message={createUserMsg.text} />
-                )}
+                  <div className="grid gap-5 lg:grid-cols-3">
+                    <Reveal className="grid"><SplitBar title="Users" total={n(userStats.totalUsers)} totalLabel="total" segments={[
+                      { label: 'Donors', value: n(userStats.totalDonors), color: 'var(--chart-1)' },
+                      { label: 'Receivers', value: n(userStats.totalReceivers), color: 'var(--chart-2)' },
+                      { label: 'Admins', value: n(userStats.totalAdmins), color: 'var(--chart-3)' }
+                    ]} /></Reveal>
+                    <Reveal delay={0.08} className="grid"><SplitBar title="Food Listings" total={n(foodStats.totalFoodListings)} totalLabel="total" segments={[
+                      { label: 'Available', value: n(foodStats.availableFood), color: 'var(--chart-1)' },
+                      { label: 'Reserved', value: reserved, color: 'var(--chart-2)' },
+                      { label: 'Completed', value: n(foodStats.completedFood), color: 'var(--chart-3)' },
+                      { label: 'Other', value: otherFood, color: 'var(--input)' }
+                    ]} /></Reveal>
+                    <Reveal delay={0.16} className="grid"><SplitBar title="Requests" total={n(requestStats.totalRequests)} totalLabel="total" segments={[
+                      { label: 'Fulfilled', value: n(requestStats.completedRequests), color: 'var(--chart-1)' },
+                      { label: 'Pending', value: n(requestStats.pendingRequests), color: 'var(--chart-2)' },
+                      { label: 'Other', value: otherRequests, color: 'var(--input)' }
+                    ]} /></Reveal>
+                  </div>
+                </>
+              )}
+            </>
+          )}
+
+          {activeTab === 'users' && (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <h2 className="heading text-2xl sm:text-3xl">User Management</h2>
+                <button type="button" onClick={() => setShowCreateUserModal(true)} className="btn btn-primary"><UserPlus /><span>Add User</span></button>
               </div>
-            )}
+              <FilterBar
+                placeholder="Search by name, email, phone..."
+                search={userFilters.search}
+                onSearch={(e) => setUserFilters((p) => ({ ...p, search: e.target.value }))}
+                onFilter={() => {
+                  setUsersPage(1);
+                  setRefreshUsersCounter((c) => c + 1);
+                }}
+              >
+                <Select label="Role" className="sm:!w-44" value={userFilters.role} onChange={(e) => setUserFilters((p) => ({ ...p, role: e.target.value }))} options={ROLE_FILTERS} />
+                <Select label="Status" className="sm:!w-44" value={userFilters.status} onChange={(e) => setUserFilters((p) => ({ ...p, status: e.target.value }))} options={USER_STATUS_FILTERS} />
+              </FilterBar>
+              <ErrorAlert message={usersError} />
+              <TableShell loading={loadingUsers} hasRows={usersList.length > 0} empty="No users found">
+                <table className="table">
+                  <thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Role</th><th className="min-w-56">Address</th><th>Status</th><th className="!text-right">Actions</th></tr></thead>
+                  <tbody>
+                    {usersList.map((u) => (
+                      <tr key={u.user_id}>
+                        <td className="tnum text-sm text-muted-foreground">#{u.user_id}</td>
+                        <td className="font-semibold">{u.name}</td>
+                        <td className="text-muted-foreground">{u.email}</td>
+                        <td><span className="badge bg-secondary text-secondary-foreground">{u.role}</span></td>
+                        <td className="min-w-56 text-sm"><Place text={u.address} fallback="Not set" /></td>
+                        <td><StatusBadge status={u.account_status} /></td>
+                        <td className="whitespace-nowrap text-right">
+                          {Number(u.user_id) === Number(user?.user_id) ? (
+                            <span className="text-sm text-muted-foreground">Current account</span>
+                          ) : u.account_status === 'ACTIVE' ? (
+                            <span className="inline-flex gap-2">
+                              <button type="button" onClick={() => handleUserStatusAction(u.user_id, 'suspend')} disabled={userActionId === u.user_id} className="btn btn-warning-soft btn-sm">Suspend</button>
+                              <button type="button" onClick={() => handleUserStatusAction(u.user_id, 'deactivate')} disabled={userActionId === u.user_id} className="btn btn-danger-soft btn-sm">Deactivate</button>
+                            </span>
+                          ) : (
+                            <button type="button" onClick={() => handleUserStatusAction(u.user_id, 'reactivate')} disabled={userActionId === u.user_id} className="btn btn-soft btn-sm">Reactivate</button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </TableShell>
+              <Pagination page={usersPage} totalPages={usersPagination.totalPages} onPage={setUsersPage} summary={`Total ${usersPagination.totalUsers} users • Page ${usersPage} of ${usersPagination.totalPages}`} />
+            </>
+          )}
 
-            <form onSubmit={handleCreateUser} className="mt-4 space-y-3">
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-foreground">Full Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={newUserData.name}
-                  onChange={(e) => setNewUserData((p) => ({ ...p, name: e.target.value }))}
-                  className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-foreground">Email Address *</label>
-                <input
-                  type="email"
-                  required
-                  value={newUserData.email}
-                  onChange={(e) => setNewUserData((p) => ({ ...p, email: e.target.value }))}
-                  className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-foreground">Password *</label>
-                <input
-                  type="password"
-                  required
-                  minLength={8}
-                  value={newUserData.password}
-                  onChange={(e) => setNewUserData((p) => ({ ...p, password: e.target.value }))}
-                  className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div className="space-y-1">
-                  <label className="text-xs font-medium text-foreground">Role *</label>
-                  <select
-                    value={newUserData.role}
-                    onChange={(e) =>
-                      setNewUserData((p) => ({
-                        ...p,
-                        role: e.target.value,
-                        account_type: 'INDIVIDUAL'
-                      }))
-                    }
-                    className="flex h-9 w-full rounded-md border border-input bg-card px-2 text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                  >
-                    <option value="RECEIVER">Receiver (NGO)</option>
-                    <option value="DONOR">Donor (Provider)</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-medium text-foreground">Account Type *</label>
-                  <select
-                    value={newUserData.account_type}
-                    onChange={(e) => setNewUserData((p) => ({ ...p, account_type: e.target.value }))}
-                    className="flex h-9 w-full rounded-md border border-input bg-card px-2 text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                  >
-                    {newUserData.role === 'DONOR' ? (
-                      <>
-                        <option value="RESTAURANT">Restaurant</option>
-                        <option value="HOTEL">Hotel</option>
-                        <option value="SUPERMARKET">Supermarket</option>
-                        <option value="INDIVIDUAL">Individual</option>
-                      </>
-                    ) : (
-                      <>
-                        <option value="NGO">NGO</option>
-                        <option value="INDIVIDUAL">Individual</option>
-                      </>
-                    )}
-                  </select>
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3">
+          {activeTab === 'listings' && (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <h2 className="heading text-2xl sm:text-3xl">Food Listings Administration</h2>
                 <button
                   type="button"
-                  onClick={() => setShowCreateUserModal(false)}
-                  className="rounded-lg border border-input bg-card px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-secondary"
+                  onClick={() => {
+                    setListingsPage(1);
+                    setRefreshListingsCounter((c) => c + 1);
+                  }}
+                  className="btn btn-secondary btn-sm"
                 >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={createUserLoading}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-1.5 text-xs font-semibold text-primary-foreground shadow-xs hover:bg-primary/90 disabled:opacity-50"
-                >
-                  {createUserLoading && <RefreshCw className="h-3 w-3 animate-spin" />}
-                  Create
+                  <RefreshCw className={loadingListings ? 'animate-spin' : ''} /><span>Refresh</span>
                 </button>
               </div>
-            </form>
+              <FilterBar
+                placeholder="Search food by name or provider..."
+                search={listingFilters.search}
+                onSearch={(e) => setListingFilters((p) => ({ ...p, search: e.target.value }))}
+                onFilter={() => {
+                  setListingsPage(1);
+                  setRefreshListingsCounter((c) => c + 1);
+                }}
+              >
+                <Select label="Status" className="sm:!w-52" value={listingFilters.status} onChange={(e) => setListingFilters((p) => ({ ...p, status: e.target.value }))} options={LISTING_STATUS_FILTERS} />
+              </FilterBar>
+              <ErrorAlert message={listingsError} />
+              <TableShell loading={loadingListings} hasRows={listings.length > 0} empty="No food listings found">
+                <table className="table">
+                  <thead><tr><th>ID</th><th>Food Item</th><th>Provider</th><th className="min-w-60">Pickup Address</th><th>Quantity</th><th>Expiry</th><th>Status</th><th className="!text-right">Actions</th></tr></thead>
+                  <tbody>
+                    {listings.map((item) => (
+                      <tr key={item.food_id}>
+                        <td className="tnum text-sm text-muted-foreground">#{item.food_id}</td>
+                        <td className="font-semibold">{item.food_name}</td>
+                        <td className="text-muted-foreground">{item.donor_name}</td>
+                        <td className="min-w-60 text-sm"><Place text={item.location || 'Location not specified'} /></td>
+                        <td className="tnum whitespace-nowrap font-semibold text-primary">{item.quantity_available} {item.unit}</td>
+                        <td className="whitespace-nowrap text-sm text-muted-foreground">{formatDate(item.expiry_at)}</td>
+                        <td><StatusBadge status={item.status} /></td>
+                        <td className="whitespace-nowrap text-right">
+                          <span className="inline-flex items-center gap-2">
+                            {item.status === 'PENDING_APPROVAL' && (
+                              <>
+                                <button type="button" onClick={() => handleListingAction(item.food_id, 'approve')} disabled={listingActionId === item.food_id} className="btn btn-primary btn-sm">Approve</button>
+                                <button type="button" onClick={() => handleListingAction(item.food_id, 'reject')} disabled={listingActionId === item.food_id} className="btn btn-danger-soft btn-sm">Reject</button>
+                              </>
+                            )}
+                            <button type="button" onClick={() => handleListingAction(item.food_id, 'delete')} disabled={listingActionId === item.food_id} title="Delete" aria-label={`Delete ${item.food_name}`} className="btn btn-ghost btn-icon hover:!text-destructive"><Trash2 /></button>
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </TableShell>
+              <Pagination page={listingsPage} totalPages={listingsPagination.totalPages} onPage={setListingsPage} summary={`Total ${listingsPagination.total} listings • Page ${listingsPage} of ${listingsPagination.totalPages}`} />
+            </>
+          )}
+
+          {activeTab === 'requests' && (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <h2 className="heading text-2xl sm:text-3xl">Food Requests Oversight</h2>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRequestsPage(1);
+                    setRefreshRequestsCounter((c) => c + 1);
+                  }}
+                  className="btn btn-secondary btn-sm"
+                >
+                  <RefreshCw className={loadingRequests ? 'animate-spin' : ''} /><span>Refresh</span>
+                </button>
+              </div>
+              <FilterBar
+                placeholder="Search requests by food, receiver, or donor..."
+                search={requestFilters.search}
+                onSearch={(e) => setRequestFilters((p) => ({ ...p, search: e.target.value }))}
+                onFilter={() => {
+                  setRequestsPage(1);
+                  setRefreshRequestsCounter((c) => c + 1);
+                }}
+              >
+                <Select label="Status" className="sm:!w-52" value={requestFilters.status} onChange={(e) => setRequestFilters((p) => ({ ...p, status: e.target.value }))} options={REQUEST_STATUS_FILTERS} />
+              </FilterBar>
+              <ErrorAlert message={requestsError} />
+              <TableShell loading={loadingRequests} hasRows={requests.length > 0} empty="No food requests found">
+                <table className="table">
+                  <thead><tr><th>Req ID</th><th>Food Item</th><th>Receiver</th><th className="min-w-60">Delivery Hub Address</th><th>Donor</th><th>Status</th><th className="!text-right">Actions</th></tr></thead>
+                  <tbody>
+                    {requests.map((r) => (
+                      <tr key={r.request_id}>
+                        <td className="tnum text-sm text-muted-foreground">#{r.request_id}</td>
+                        <td className="font-semibold">{r.food_name}</td>
+                        <td className="text-muted-foreground">{r.receiver_name}</td>
+                        <td className="min-w-60 text-sm"><Place text={r.receiver_address || 'Address pending'} /></td>
+                        <td className="text-muted-foreground">{r.donor_name}</td>
+                        <td><StatusBadge status={r.request_status} /></td>
+                        <td className="whitespace-nowrap text-right">
+                          {r.request_status === 'PENDING' && (
+                            <span className="inline-flex gap-2">
+                              <button type="button" onClick={() => handleRequestAction(r.request_id, 'approve')} disabled={requestActionId === r.request_id} className="btn btn-primary btn-sm">Approve</button>
+                              <button type="button" onClick={() => handleRequestAction(r.request_id, 'reject')} disabled={requestActionId === r.request_id} className="btn btn-danger-soft btn-sm">Reject</button>
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </TableShell>
+              <Pagination page={requestsPage} totalPages={requestsPagination.totalPages} onPage={setRequestsPage} summary={`Total ${requestsPagination.total} requests • Page ${requestsPage} of ${requestsPagination.totalPages}`} />
+            </>
+          )}
+        </motion.div>
+      </AnimatePresence>
+
+      <Modal
+        open={showCreateUserModal}
+        onClose={() => setShowCreateUserModal(false)}
+        busy={createUserLoading}
+        size="sm:max-w-lg"
+        icon={UserPlus}
+        title="Create User Account"
+        footer={
+          <>
+            <button type="button" onClick={() => setShowCreateUserModal(false)} className="btn btn-ghost">Cancel</button>
+            <button type="submit" form="create-user" disabled={createUserLoading} className="btn btn-primary">{createUserLoading && <RefreshCw className="animate-spin" />}Create</button>
+          </>
+        }
+      >
+        <form id="create-user" onSubmit={handleCreateUser} className="space-y-5 px-5 py-5 sm:px-7">
+          {createUserMsg.text && (createUserMsg.type === 'success' ? <SuccessNote message={createUserMsg.text} /> : <ErrorAlert message={createUserMsg.text} />)}
+          <Field label="Full Name *" htmlFor="new_name"><input id="new_name" type="text" required value={newUserData.name} onChange={(e) => setNewUserData((p) => ({ ...p, name: e.target.value }))} className="control" /></Field>
+          <Field label="Email Address *" htmlFor="new_email"><input id="new_email" type="email" required autoComplete="off" value={newUserData.email} onChange={(e) => setNewUserData((p) => ({ ...p, email: e.target.value }))} className="control" /></Field>
+          <Field label="Password *" htmlFor="new_password" hint="At least 8 characters"><input id="new_password" type="password" required minLength={8} autoComplete="new-password" value={newUserData.password} onChange={(e) => setNewUserData((p) => ({ ...p, password: e.target.value }))} className="control" /></Field>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <Field label="Role *" htmlFor="new_role">
+              <Select
+                id="new_role"
+                label="Role"
+                value={newUserData.role}
+                onChange={(e) =>
+                  setNewUserData((p) => ({
+                    ...p,
+                    role: e.target.value,
+                    account_type: 'INDIVIDUAL'
+                  }))
+                }
+                options={ROLE_OPTIONS}
+              />
+            </Field>
+            <Field label="Account Type *" htmlFor="new_account_type">
+              <Select id="new_account_type" label="Account Type" value={newUserData.account_type} onChange={(e) => setNewUserData((p) => ({ ...p, account_type: e.target.value }))} options={newUserData.role === 'DONOR' ? ACCOUNT_OPTIONS.DONOR : ACCOUNT_OPTIONS.RECEIVER} />
+            </Field>
           </div>
-        </div>
-      )}
+        </form>
+      </Modal>
     </div>
   );
 }

@@ -1,0 +1,7 @@
+/* FoodLoop design system. Tailwind v4 provides utilities; everything the brand
+   owns (tokens, surfaces, controls, motion) lives in the files below. */
+@import 'tailwindcss';
+@import './tokens.css';
+@import './base.css' layer(base);
+@import './components.css' layer(components);
+@import './motion.css' layer(components);

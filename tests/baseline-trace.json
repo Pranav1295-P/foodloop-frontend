@@ -1,0 +1,1050 @@
+[
+  {
+    "flow": "guest home, FAQ and calls to action",
+    "writes": [],
+    "reads": [],
+    "url": "/auth?role=donor",
+    "storage": {
+      "token": null,
+      "user": null,
+      "foodloop_notifications": null
+    },
+    "adminDark": false
+  },
+  {
+    "flow": "guests are redirected from protected routes",
+    "writes": [],
+    "reads": [],
+    "url": "/",
+    "storage": {
+      "token": null,
+      "user": null,
+      "foodloop_notifications": null
+    },
+    "adminDark": false
+  },
+  {
+    "flow": "login validation and server error",
+    "writes": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "auth": "",
+        "contentType": "application/json",
+        "body": {
+          "email": "donor@foodloop.test",
+          "password": "x"
+        }
+      }
+    ],
+    "reads": [],
+    "url": "/auth",
+    "storage": {
+      "token": null,
+      "user": null,
+      "foodloop_notifications": null
+    },
+    "adminDark": false
+  },
+  {
+    "flow": "register validation",
+    "writes": [],
+    "reads": [],
+    "url": "/register",
+    "storage": {
+      "token": null,
+      "user": null,
+      "foodloop_notifications": null
+    },
+    "adminDark": false
+  },
+  {
+    "flow": "register NGO signs in automatically",
+    "writes": [
+      {
+        "method": "POST",
+        "path": "/auth/register",
+        "auth": "",
+        "contentType": "application/json",
+        "body": {
+          "name": "New Shelter",
+          "email": "new@foodloop.test",
+          "phone": "+91 1",
+          "password": "long-enough",
+          "role": "RECEIVER",
+          "account_type": "INDIVIDUAL"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "auth": "",
+        "contentType": "application/json",
+        "body": {
+          "email": "new@foodloop.test",
+          "password": "long-enough"
+        }
+      }
+    ],
+    "reads": [
+      "/food Bearer mock-900"
+    ],
+    "url": "/",
+    "storage": {
+      "token": "mock-900",
+      "user": {
+        "name": "New Shelter",
+        "email": "new@foodloop.test",
+        "phone": "+91 1",
+        "role": "RECEIVER",
+        "account_type": "INDIVIDUAL",
+        "user_id": 900,
+        "account_status": "ACTIVE",
+        "created_at": "<datetime>"
+      },
+      "foodloop_notifications": null
+    },
+    "adminDark": false
+  },
+  {
+    "flow": "register provider",
+    "writes": [
+      {
+        "method": "POST",
+        "path": "/auth/register",
+        "auth": "",
+        "contentType": "application/json",
+        "body": {
+          "name": "New Hotel",
+          "email": "hotel@foodloop.test",
+          "password": "long-enough",
+          "role": "DONOR",
+          "account_type": "HOTEL"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "auth": "",
+        "contentType": "application/json",
+        "body": {
+          "email": "hotel@foodloop.test",
+          "password": "long-enough"
+        }
+      }
+    ],
+    "reads": [
+      "/food Bearer mock-900"
+    ],
+    "url": "/",
+    "storage": {
+      "token": "mock-900",
+      "user": {
+        "name": "New Hotel",
+        "email": "hotel@foodloop.test",
+        "role": "DONOR",
+        "account_type": "HOTEL",
+        "user_id": 900,
+        "account_status": "ACTIVE",
+        "created_at": "<datetime>"
+      },
+      "foodloop_notifications": null
+    },
+    "adminDark": false
+  },
+  {
+    "flow": "donor login, role guard, sign out",
+    "writes": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "auth": "",
+        "contentType": "application/json",
+        "body": {
+          "email": "donor@foodloop.test",
+          "password": "demo-password"
+        }
+      }
+    ],
+    "reads": [
+      "/food Bearer mock-1"
+    ],
+    "url": "/auth",
+    "storage": {
+      "token": null,
+      "user": null,
+      "foodloop_notifications": null
+    },
+    "adminDark": false
+  },
+  {
+    "flow": "donor approves and rejects claims",
+    "writes": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "auth": "",
+        "contentType": "application/json",
+        "body": {
+          "email": "donor@foodloop.test",
+          "password": "demo-password"
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/food/requests/201/status",
+        "auth": "Bearer mock-1",
+        "contentType": "application/json",
+        "body": {
+          "status": "APPROVED"
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/food/requests/202/status",
+        "auth": "Bearer mock-1",
+        "contentType": "application/json",
+        "body": {
+          "status": "REJECTED"
+        }
+      }
+    ],
+    "reads": [
+      "/food Bearer mock-1",
+      "/food/donor-requests Bearer mock-1",
+      "/food/mine Bearer mock-1"
+    ],
+    "url": "/provider",
+    "storage": {
+      "token": "mock-1",
+      "user": {
+        "user_id": 1,
+        "name": "Green Bakery",
+        "email": "donor@foodloop.test",
+        "phone": "+91 90000 00001",
+        "role": "DONOR",
+        "account_type": "RESTAURANT",
+        "account_status": "ACTIVE",
+        "address": "12 MG Road, Bengaluru",
+        "created_at": "<datetime>"
+      },
+      "foodloop_notifications": null
+    },
+    "adminDark": false
+  },
+  {
+    "flow": "donor filters and searches listings",
+    "writes": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "auth": "",
+        "contentType": "application/json",
+        "body": {
+          "email": "donor@foodloop.test",
+          "password": "demo-password"
+        }
+      }
+    ],
+    "reads": [
+      "/food Bearer mock-1",
+      "/food/donor-requests Bearer mock-1",
+      "/food/mine Bearer mock-1"
+    ],
+    "url": "/provider",
+    "storage": {
+      "token": "mock-1",
+      "user": {
+        "user_id": 1,
+        "name": "Green Bakery",
+        "email": "donor@foodloop.test",
+        "phone": "+91 90000 00001",
+        "role": "DONOR",
+        "account_type": "RESTAURANT",
+        "account_status": "ACTIVE",
+        "address": "12 MG Road, Bengaluru",
+        "created_at": "<datetime>"
+      },
+      "foodloop_notifications": null
+    },
+    "adminDark": false
+  },
+  {
+    "flow": "donor posts a donation with photo, map pin and preset",
+    "writes": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "auth": "",
+        "contentType": "application/json",
+        "body": {
+          "email": "donor@foodloop.test",
+          "password": "demo-password"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/food/images",
+        "auth": "Bearer mock-1",
+        "contentType": "image/png",
+        "body": "<binary 8>"
+      },
+      {
+        "method": "POST",
+        "path": "/food",
+        "auth": "Bearer mock-1",
+        "contentType": "application/json",
+        "body": {
+          "food_name": "Test Thali",
+          "category_id": 4,
+          "quantity_available": 12.5,
+          "unit": "KG",
+          "location": "Searched Place, Koramangala",
+          "prepared_at": "<datetime>",
+          "expiry_at": "<datetime>",
+          "pickup_deadline": "<datetime>",
+          "description": "Keep warm",
+          "image_url": "/uploads/food.jpg"
+        }
+      }
+    ],
+    "reads": [
+      "/food Bearer mock-1",
+      "/food/donor-requests Bearer mock-1",
+      "/food/mine Bearer mock-1"
+    ],
+    "url": "/provider",
+    "storage": {
+      "token": "mock-1",
+      "user": {
+        "user_id": 1,
+        "name": "Green Bakery",
+        "email": "donor@foodloop.test",
+        "phone": "+91 90000 00001",
+        "role": "DONOR",
+        "account_type": "RESTAURANT",
+        "account_status": "ACTIVE",
+        "address": "12 MG Road, Bengaluru",
+        "created_at": "<datetime>"
+      },
+      "foodloop_notifications": null
+    },
+    "adminDark": false
+  },
+  {
+    "flow": "donor date rules are enforced",
+    "writes": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "auth": "",
+        "contentType": "application/json",
+        "body": {
+          "email": "donor@foodloop.test",
+          "password": "demo-password"
+        }
+      }
+    ],
+    "reads": [
+      "/food Bearer mock-1",
+      "/food/donor-requests Bearer mock-1",
+      "/food/mine Bearer mock-1"
+    ],
+    "url": "/provider",
+    "storage": {
+      "token": "mock-1",
+      "user": {
+        "user_id": 1,
+        "name": "Green Bakery",
+        "email": "donor@foodloop.test",
+        "phone": "+91 90000 00001",
+        "role": "DONOR",
+        "account_type": "RESTAURANT",
+        "account_status": "ACTIVE",
+        "address": "12 MG Road, Bengaluru",
+        "created_at": "<datetime>"
+      },
+      "foodloop_notifications": null
+    },
+    "adminDark": false
+  },
+  {
+    "flow": "donor removes a donation after confirming",
+    "writes": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "auth": "",
+        "contentType": "application/json",
+        "body": {
+          "email": "donor@foodloop.test",
+          "password": "demo-password"
+        }
+      },
+      {
+        "method": "DELETE",
+        "path": "/food/102",
+        "auth": "Bearer mock-1"
+      }
+    ],
+    "reads": [
+      "/food Bearer mock-1",
+      "/food/donor-requests Bearer mock-1",
+      "/food/mine Bearer mock-1"
+    ],
+    "url": "/provider",
+    "storage": {
+      "token": "mock-1",
+      "user": {
+        "user_id": 1,
+        "name": "Green Bakery",
+        "email": "donor@foodloop.test",
+        "phone": "+91 90000 00001",
+        "role": "DONOR",
+        "account_type": "RESTAURANT",
+        "account_status": "ACTIVE",
+        "address": "12 MG Road, Bengaluru",
+        "created_at": "<datetime>"
+      },
+      "foodloop_notifications": null
+    },
+    "adminDark": false
+  },
+  {
+    "flow": "donor report prints, map viewer opens",
+    "writes": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "auth": "",
+        "contentType": "application/json",
+        "body": {
+          "email": "donor@foodloop.test",
+          "password": "demo-password"
+        }
+      }
+    ],
+    "reads": [
+      "/food Bearer mock-1",
+      "/food/donor-requests Bearer mock-1",
+      "/food/mine Bearer mock-1"
+    ],
+    "url": "/provider",
+    "storage": {
+      "token": "mock-1",
+      "user": {
+        "user_id": 1,
+        "name": "Green Bakery",
+        "email": "donor@foodloop.test",
+        "phone": "+91 90000 00001",
+        "role": "DONOR",
+        "account_type": "RESTAURANT",
+        "account_status": "ACTIVE",
+        "address": "12 MG Road, Bengaluru",
+        "created_at": "<datetime>"
+      },
+      "foodloop_notifications": null
+    },
+    "adminDark": false
+  },
+  {
+    "flow": "donor impact page and share",
+    "writes": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "auth": "",
+        "contentType": "application/json",
+        "body": {
+          "email": "donor@foodloop.test",
+          "password": "demo-password"
+        }
+      }
+    ],
+    "reads": [
+      "/food Bearer mock-1",
+      "/food/donor-requests Bearer mock-1",
+      "/food/mine Bearer mock-1"
+    ],
+    "url": "/analytics",
+    "storage": {
+      "token": "mock-1",
+      "user": {
+        "user_id": 1,
+        "name": "Green Bakery",
+        "email": "donor@foodloop.test",
+        "phone": "+91 90000 00001",
+        "role": "DONOR",
+        "account_type": "RESTAURANT",
+        "account_status": "ACTIVE",
+        "address": "12 MG Road, Bengaluru",
+        "created_at": "<datetime>"
+      },
+      "foodloop_notifications": null
+    },
+    "adminDark": false
+  },
+  {
+    "flow": "profile save, validation, toggles, map and sign out",
+    "writes": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "auth": "",
+        "contentType": "application/json",
+        "body": {
+          "email": "donor@foodloop.test",
+          "password": "demo-password"
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/auth/profile",
+        "auth": "Bearer mock-1",
+        "contentType": "application/json",
+        "body": {
+          "name": "Greener Bakery",
+          "phone": "+91 5",
+          "address": "Reverse Street, Bengaluru"
+        }
+      }
+    ],
+    "reads": [
+      "/food Bearer mock-1"
+    ],
+    "url": "/profile",
+    "storage": {
+      "token": "mock-1",
+      "user": {
+        "user_id": 1,
+        "name": "Greener Bakery",
+        "email": "donor@foodloop.test",
+        "phone": "+91 5",
+        "role": "DONOR",
+        "account_type": "RESTAURANT",
+        "account_status": "ACTIVE",
+        "address": "Reverse Street, Bengaluru",
+        "created_at": "<datetime>"
+      },
+      "foodloop_notifications": {
+        "emailAlerts": false,
+        "urgentExpiryAlerts": true,
+        "weeklyReport": true
+      }
+    },
+    "adminDark": false
+  },
+  {
+    "flow": "profile sign out",
+    "writes": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "auth": "",
+        "contentType": "application/json",
+        "body": {
+          "email": "ngo@foodloop.test",
+          "password": "demo-password"
+        }
+      }
+    ],
+    "reads": [
+      "/food Bearer mock-2"
+    ],
+    "url": "/auth",
+    "storage": {
+      "token": null,
+      "user": null,
+      "foodloop_notifications": null
+    },
+    "adminDark": false
+  },
+  {
+    "flow": "receiver home feed, filters and sorting",
+    "writes": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "auth": "",
+        "contentType": "application/json",
+        "body": {
+          "email": "ngo@foodloop.test",
+          "password": "demo-password"
+        }
+      }
+    ],
+    "reads": [
+      "/auth/profile Bearer mock-2",
+      "/food Bearer mock-2",
+      "/food/my-requests Bearer mock-2"
+    ],
+    "url": "/ngo",
+    "storage": {
+      "token": "mock-2",
+      "user": {
+        "user_id": 2,
+        "name": "Hope Community Meals",
+        "email": "ngo@foodloop.test",
+        "phone": "+91 90000 00002",
+        "role": "RECEIVER",
+        "account_type": "NGO",
+        "account_status": "ACTIVE",
+        "address": "4 Church Street, Bengaluru",
+        "created_at": "<datetime>"
+      },
+      "foodloop_notifications": null
+    },
+    "adminDark": false
+  },
+  {
+    "flow": "receiver claims food",
+    "writes": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "auth": "",
+        "contentType": "application/json",
+        "body": {
+          "email": "ngo@foodloop.test",
+          "password": "demo-password"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/food/request",
+        "auth": "Bearer mock-2",
+        "contentType": "application/json",
+        "body": {
+          "food_id": 101,
+          "quantity_requested": 20,
+          "receiver_name": "Hope Community Meals",
+          "receiver_email": "ngo@foodloop.test",
+          "receiver_phone": "+91 77",
+          "receiver_address": "4 Church Street, Bengaluru (ETA: Within 30 mins)"
+        }
+      }
+    ],
+    "reads": [
+      "/auth/profile Bearer mock-2",
+      "/food Bearer mock-2",
+      "/food/my-requests Bearer mock-2"
+    ],
+    "url": "/ngo",
+    "storage": {
+      "token": "mock-2",
+      "user": {
+        "user_id": 2,
+        "name": "Hope Community Meals",
+        "email": "ngo@foodloop.test",
+        "phone": "+91 90000 00002",
+        "role": "RECEIVER",
+        "account_type": "NGO",
+        "account_status": "ACTIVE",
+        "address": "4 Church Street, Bengaluru",
+        "created_at": "<datetime>"
+      },
+      "foodloop_notifications": null
+    },
+    "adminDark": false
+  },
+  {
+    "flow": "receiver details modal and cancel",
+    "writes": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "auth": "",
+        "contentType": "application/json",
+        "body": {
+          "email": "ngo@foodloop.test",
+          "password": "demo-password"
+        }
+      }
+    ],
+    "reads": [
+      "/auth/profile Bearer mock-2",
+      "/food Bearer mock-2",
+      "/food/my-requests Bearer mock-2"
+    ],
+    "url": "/ngo",
+    "storage": {
+      "token": "mock-2",
+      "user": {
+        "user_id": 2,
+        "name": "Hope Community Meals",
+        "email": "ngo@foodloop.test",
+        "phone": "+91 90000 00002",
+        "role": "RECEIVER",
+        "account_type": "NGO",
+        "account_status": "ACTIVE",
+        "address": "4 Church Street, Bengaluru",
+        "created_at": "<datetime>"
+      },
+      "foodloop_notifications": null
+    },
+    "adminDark": false
+  },
+  {
+    "flow": "tracking pickup, delivery and tabs",
+    "writes": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "auth": "",
+        "contentType": "application/json",
+        "body": {
+          "email": "ngo@foodloop.test",
+          "password": "demo-password"
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/food/requests/203/pickup",
+        "auth": "Bearer mock-2"
+      },
+      {
+        "method": "PATCH",
+        "path": "/food/requests/203/complete",
+        "auth": "Bearer mock-2"
+      }
+    ],
+    "reads": [
+      "/food Bearer mock-2",
+      "/food/my-requests Bearer mock-2"
+    ],
+    "url": "/analytics",
+    "storage": {
+      "token": "mock-2",
+      "user": {
+        "user_id": 2,
+        "name": "Hope Community Meals",
+        "email": "ngo@foodloop.test",
+        "phone": "+91 90000 00002",
+        "role": "RECEIVER",
+        "account_type": "NGO",
+        "account_status": "ACTIVE",
+        "address": "4 Church Street, Bengaluru",
+        "created_at": "<datetime>"
+      },
+      "foodloop_notifications": null
+    },
+    "adminDark": false
+  },
+  {
+    "flow": "admin overview and dark theme",
+    "writes": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "auth": "",
+        "contentType": "application/json",
+        "body": {
+          "email": "admin@foodloop.test",
+          "password": "demo-password"
+        }
+      }
+    ],
+    "reads": [
+      "/admin/dashboard/stats Bearer mock-3"
+    ],
+    "url": "/analytics",
+    "storage": {
+      "token": "mock-3",
+      "user": {
+        "user_id": 3,
+        "name": "Platform Admin",
+        "email": "admin@foodloop.test",
+        "phone": "",
+        "role": "ADMIN",
+        "account_type": "INDIVIDUAL",
+        "account_status": "ACTIVE",
+        "address": "",
+        "created_at": "<datetime>"
+      },
+      "foodloop_notifications": null
+    },
+    "adminDark": true
+  },
+  {
+    "flow": "admin manages users",
+    "writes": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "auth": "",
+        "contentType": "application/json",
+        "body": {
+          "email": "admin@foodloop.test",
+          "password": "demo-password"
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/admin/users/1/suspend",
+        "auth": "Bearer mock-3"
+      },
+      {
+        "method": "PATCH",
+        "path": "/admin/users/1/reactivate",
+        "auth": "Bearer mock-3"
+      },
+      {
+        "method": "PATCH",
+        "path": "/admin/users/2/deactivate",
+        "auth": "Bearer mock-3"
+      }
+    ],
+    "reads": [
+      "/admin/dashboard/stats Bearer mock-3",
+      "/admin/users?page=1&limit=10 Bearer mock-3",
+      "/admin/users?page=1&limit=10&role=DONOR Bearer mock-3",
+      "/admin/users?page=1&limit=10&role=DONOR&status=ACTIVE Bearer mock-3",
+      "/admin/users?page=1&limit=10&search=bakery&role=DONOR&status=ACTIVE Bearer mock-3"
+    ],
+    "url": "/admin-dashboard",
+    "storage": {
+      "token": "mock-3",
+      "user": {
+        "user_id": 3,
+        "name": "Platform Admin",
+        "email": "admin@foodloop.test",
+        "phone": "",
+        "role": "ADMIN",
+        "account_type": "INDIVIDUAL",
+        "account_status": "ACTIVE",
+        "address": "",
+        "created_at": "<datetime>"
+      },
+      "foodloop_notifications": null
+    },
+    "adminDark": true
+  },
+  {
+    "flow": "admin pagination",
+    "writes": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "auth": "",
+        "contentType": "application/json",
+        "body": {
+          "email": "admin@foodloop.test",
+          "password": "demo-password"
+        }
+      }
+    ],
+    "reads": [
+      "/admin/dashboard/stats Bearer mock-3",
+      "/admin/users?page=1&limit=10 Bearer mock-3",
+      "/admin/users?page=2&limit=10 Bearer mock-3"
+    ],
+    "url": "/admin-dashboard",
+    "storage": {
+      "token": "mock-3",
+      "user": {
+        "user_id": 3,
+        "name": "Platform Admin",
+        "email": "admin@foodloop.test",
+        "phone": "",
+        "role": "ADMIN",
+        "account_type": "INDIVIDUAL",
+        "account_status": "ACTIVE",
+        "address": "",
+        "created_at": "<datetime>"
+      },
+      "foodloop_notifications": null
+    },
+    "adminDark": true
+  },
+  {
+    "flow": "admin creates a user",
+    "writes": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "auth": "",
+        "contentType": "application/json",
+        "body": {
+          "email": "admin@foodloop.test",
+          "password": "demo-password"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/admin/users",
+        "auth": "Bearer mock-3",
+        "contentType": "application/json",
+        "body": {
+          "name": "Made By Admin",
+          "email": "made@foodloop.test",
+          "password": "long-enough",
+          "phone": "",
+          "role": "DONOR",
+          "account_type": "HOTEL"
+        }
+      }
+    ],
+    "reads": [
+      "/admin/dashboard/stats Bearer mock-3",
+      "/admin/users?page=1&limit=10 Bearer mock-3"
+    ],
+    "url": "/admin-dashboard",
+    "storage": {
+      "token": "mock-3",
+      "user": {
+        "user_id": 3,
+        "name": "Platform Admin",
+        "email": "admin@foodloop.test",
+        "phone": "",
+        "role": "ADMIN",
+        "account_type": "INDIVIDUAL",
+        "account_status": "ACTIVE",
+        "address": "",
+        "created_at": "<datetime>"
+      },
+      "foodloop_notifications": null
+    },
+    "adminDark": true
+  },
+  {
+    "flow": "admin moderates listings",
+    "writes": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "auth": "",
+        "contentType": "application/json",
+        "body": {
+          "email": "admin@foodloop.test",
+          "password": "demo-password"
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/admin/food-listings/106/approve",
+        "auth": "Bearer mock-3"
+      },
+      {
+        "method": "PATCH",
+        "path": "/admin/food-listings/107/reject",
+        "auth": "Bearer mock-3"
+      },
+      {
+        "method": "DELETE",
+        "path": "/admin/food-listings/108",
+        "auth": "Bearer mock-3"
+      }
+    ],
+    "reads": [
+      "/admin/dashboard/stats Bearer mock-3",
+      "/admin/food-listings?page=1&limit=10 Bearer mock-3",
+      "/admin/food-listings?page=1&limit=10&search=juice Bearer mock-3",
+      "/admin/food-listings?page=1&limit=10&status=PENDING_APPROVAL Bearer mock-3"
+    ],
+    "url": "/admin-dashboard",
+    "storage": {
+      "token": "mock-3",
+      "user": {
+        "user_id": 3,
+        "name": "Platform Admin",
+        "email": "admin@foodloop.test",
+        "phone": "",
+        "role": "ADMIN",
+        "account_type": "INDIVIDUAL",
+        "account_status": "ACTIVE",
+        "address": "",
+        "created_at": "<datetime>"
+      },
+      "foodloop_notifications": null
+    },
+    "adminDark": true
+  },
+  {
+    "flow": "admin oversees requests",
+    "writes": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "auth": "",
+        "contentType": "application/json",
+        "body": {
+          "email": "admin@foodloop.test",
+          "password": "demo-password"
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/admin/food-requests/201/approve",
+        "auth": "Bearer mock-3"
+      },
+      {
+        "method": "PATCH",
+        "path": "/admin/food-requests/202/reject",
+        "auth": "Bearer mock-3"
+      }
+    ],
+    "reads": [
+      "/admin/dashboard/stats Bearer mock-3",
+      "/admin/food-requests?page=1&limit=10 Bearer mock-3",
+      "/admin/food-requests?page=1&limit=10&search=juice&status=COMPLETED Bearer mock-3",
+      "/admin/food-requests?page=1&limit=10&status=COMPLETED Bearer mock-3"
+    ],
+    "url": "/admin-dashboard",
+    "storage": {
+      "token": "mock-3",
+      "user": {
+        "user_id": 3,
+        "name": "Platform Admin",
+        "email": "admin@foodloop.test",
+        "phone": "",
+        "role": "ADMIN",
+        "account_type": "INDIVIDUAL",
+        "account_status": "ACTIVE",
+        "address": "",
+        "created_at": "<datetime>"
+      },
+      "foodloop_notifications": null
+    },
+    "adminDark": true
+  },
+  {
+    "flow": "admin sign out clears dark theme",
+    "writes": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "auth": "",
+        "contentType": "application/json",
+        "body": {
+          "email": "admin@foodloop.test",
+          "password": "demo-password"
+        }
+      }
+    ],
+    "reads": [
+      "/admin/dashboard/stats Bearer mock-3"
+    ],
+    "url": "/auth",
+    "storage": {
+      "token": null,
+      "user": null,
+      "foodloop_notifications": null
+    },
+    "adminDark": false
+  },
+  {
+    "flow": "expired session is cleared and redirected",
+    "writes": [],
+    "reads": [
+      "/food/donor-requests Bearer expired",
+      "/food/mine Bearer expired"
+    ],
+    "url": "/auth",
+    "storage": {
+      "token": null,
+      "user": null,
+      "foodloop_notifications": null
+    },
+    "adminDark": false
+  }
+]

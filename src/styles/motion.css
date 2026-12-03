@@ -1,0 +1,69 @@
+@keyframes heat-pan { to { background-position: 100% 0; } }
+@keyframes spin-angle { to { --spin: 360deg; } }
+@keyframes ripple { to { transform: scale(34); opacity: 0; } }
+@keyframes shimmer { to { background-position: -200% 0; } }
+@keyframes drift-a { to { transform: translate3d(7vw, 6vh, 0) scale(1.15); } }
+@keyframes drift-b { to { transform: translate3d(-8vw, -5vh, 0) scale(0.9); } }
+@keyframes morph {
+  0%, 100% { border-radius: 58% 42% 36% 64% / 52% 40% 60% 48%; }
+  33% { border-radius: 38% 62% 60% 40% / 44% 62% 38% 56%; }
+  66% { border-radius: 64% 36% 46% 54% / 60% 46% 54% 40%; }
+}
+@keyframes slow-spin { to { transform: rotate(360deg); } }
+@keyframes pulse-dot { 70%, 100% { box-shadow: 0 0 0 9px transparent; } }
+@keyframes shake { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+@keyframes pin-drop { from { transform: translateY(-34px); opacity: 0; } }
+@keyframes pin-pulse { from { transform: scale(0.4); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
+@keyframes marquee { to { transform: translateX(-50%); } }
+@keyframes loop-dash { to { stroke-dashoffset: -200; } }
+@keyframes float-y { 50% { transform: translateY(-12px); } }
+
+.skeleton {
+  border-radius: 0.75rem;
+  background: linear-gradient(100deg, var(--muted) 40%, color-mix(in srgb, var(--card) 80%, var(--muted)) 50%, var(--muted) 60%) 0 0 / 200% 100%;
+  animation: shimmer 1.5s linear infinite;
+}
+.morph { animation: morph 16s ease-in-out infinite; }
+.float-y { animation: float-y 7s ease-in-out infinite; }
+.live-dot { width: 0.55rem; height: 0.55rem; border-radius: 99px; background: currentColor; box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 55%, transparent); animation: pulse-dot 1.8s ease-out infinite; }
+.shake { animation: shake 0.42s ease-in-out; }
+.rise { animation: rise 0.55s var(--ease-out) both; }
+
+/* Ambient page wash: two slow radial gradients, no blur filters. */
+.ambient { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.ambient i { position: absolute; width: 62vmax; height: 62vmax; border-radius: 50%; opacity: 0.5; will-change: transform; }
+.ambient i:nth-child(1) { left: -18vmax; top: -22vmax; background: radial-gradient(closest-side, color-mix(in srgb, var(--pistachio) 55%, transparent), transparent); animation: drift-a 26s ease-in-out infinite alternate; }
+.ambient i:nth-child(2) { right: -24vmax; bottom: -26vmax; background: radial-gradient(closest-side, color-mix(in srgb, var(--saffron) 42%, transparent), transparent); animation: drift-b 32s ease-in-out infinite alternate; }
+html.admin-dark .ambient i { opacity: 0.16; }
+
+/* Custom cursor: shown only for fine pointers (class set by Cursor.jsx). Text
+   fields, the map and disabled controls keep their native cursor. */
+html.has-cursor, html.has-cursor :is(a, button, label, [role='button'], [role='option'], [role='tab'], [role='combobox']):not(:disabled) { cursor: none; }
+html.has-cursor :is(input:not([type='checkbox']):not([type='range']):not([type='file']), textarea) { cursor: text; }
+html.has-cursor .leaflet-container, html.has-cursor .leaflet-container * { cursor: revert-layer; }
+.cursor-root { position: fixed; inset: 0; z-index: 9999; pointer-events: none; contain: strict; }
+.cursor-root > * { position: absolute; left: 0; top: 0; }
+.cursor-dot { width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 99px; background: var(--ember); box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.9); }
+.cursor-ring { width: 38px; height: 38px; margin: -19px 0 0 -19px; }
+.cursor-ring b { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 99px; border: 1.5px solid var(--saffron); box-shadow: 0 0 0 1px rgb(11 31 24 / 0.22); font-size: 11px; font-weight: 700; color: transparent; transition: transform 0.35s var(--ease-out), background-color 0.25s, color 0.2s, border-color 0.25s, opacity 0.25s; }
+.cursor-root[data-state='link'] .cursor-ring b { transform: scale(1.35); background: color-mix(in srgb, var(--saffron) 24%, transparent); }
+.cursor-root[data-state='label'] .cursor-ring b { transform: scale(1.75); background: var(--ink); border-color: var(--pistachio); }
+.cursor-root[data-state='label'] .cursor-ring b span { color: var(--pistachio); transform: scale(0.62); }
+.cursor-root[data-state='label'] .cursor-dot { opacity: 0; }
+.cursor-root[data-state='text'] > *, .cursor-root[data-state='hidden'] > * { opacity: 0; }
+.cursor-root[data-down='true'] .cursor-ring b { transform: scale(0.8); }
+.cursor-trail { width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 99px; background: var(--saffron); }
+
+.marquee-track { display: flex; width: max-content; animation: marquee var(--marquee-time, 38s) linear infinite; }
+.marquee:hover .marquee-track { animation-play-state: paused; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .marquee-track { animation: none; }
+}

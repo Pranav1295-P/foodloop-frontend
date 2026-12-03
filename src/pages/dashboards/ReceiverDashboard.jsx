@@ -1,20 +1,20 @@
 import { useState, useEffect, useMemo } from 'react';
-import {
-  Search,
-  MapPin,
-  Clock,
-  Loader2,
-  X,
-  CheckCircle2,
-  Sparkles,
-  Utensils,
-  Package,
-  Truck,
-  HeartHandshake
-} from 'lucide-react';
+import { AnimatePresence } from 'motion/react';
+import { HeartHandshake, Loader2, MapPin, Package, Phone, Sparkles, Truck, Utensils, X } from 'lucide-react';
 import API from '../../services/api';
-import { StatusBadge, StatCard, EmptyState, ErrorAlert, ExpiryBadge } from '../../components/StatusBadge';
+import FoodCard from '../../components/FoodCard.jsx';
+import { StatCard, EmptyState, ErrorAlert, SuccessNote } from '../../components/StatusBadge';
 import LocationPickerModal from '../../components/LocationPickerModal';
+import Reveal from '../../components/motion/Reveal.jsx';
+import AddressField from '../../components/ui/AddressField.jsx';
+import FadeImage from '../../components/ui/FadeImage.jsx';
+import Field from '../../components/ui/Field.jsx';
+import Modal from '../../components/ui/Modal.jsx';
+import PageHeader from '../../components/ui/PageHeader.jsx';
+import SearchBox from '../../components/ui/SearchBox.jsx';
+import Select from '../../components/ui/Select.jsx';
+import { CardSkeletons } from '../../components/ui/Skeleton.jsx';
+import { useLatched } from '../../hooks/useLatched';
 import { formatDate, formatTimeRemaining } from '../../utils/format';
 
 const mapSearchUrl = (location) =>
@@ -34,6 +34,19 @@ const EXPIRY_FILTERS = [
   { id: '6h', label: 'Under 6h (Urgent)' },
   { id: '24h', label: 'Under 24h' },
   { id: '48h', label: 'Under 48h' }
+];
+
+const SORT_OPTIONS = [
+  { value: 'soonest', label: 'Expiring Soonest' },
+  { value: 'highest_qty', label: 'Highest Quantity' },
+  { value: 'newest', label: 'Newest Listed' }
+];
+
+const ETA_OPTIONS = [
+  { value: 'Within 30 mins', label: 'Within 30 mins (Urgent)' },
+  { value: 'Within 1 hour', label: 'Within 1 hour' },
+  { value: 'Within 2 hours', label: 'Within 2 hours' },
+  { value: 'Before pickup deadline', label: 'Before pickup deadline' }
 ];
 
 function ReceiverDashboard() {
@@ -245,465 +258,176 @@ function ReceiverDashboard() {
   const inTransitCount = historyItems.filter((h) => h.request_status === 'APPROVED').length;
   const deliveredCount = historyItems.filter((h) => h.request_status === 'COMPLETED').length;
 
+  // --- presentation only from here down
+  const firstLoad = loading && foodItems.length === 0;
+  const claimItem = useLatched(activeItem);
+  const maxClaim = claimItem ? Number(claimItem.available_quantity || claimItem.quantity_available || 1) : 1;
+
+  const suggestions = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    const pool = foodItems.flatMap((f) => [{ text: f.food_name, kind: 'Food' }, { text: f.donor_name, kind: 'Provider' }, { text: f.location, kind: 'Place' }]);
+    const seen = new Set([q]);
+    return pool.filter(({ text }) => {
+      const key = text?.toLowerCase();
+      if (!key || seen.has(key) || !key.includes(q)) return false;
+      seen.add(key);
+      return true;
+    }).slice(0, 6);
+  }, [foodItems, searchQuery]);
+
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8">
-      {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-primary-soft px-3 py-0.5 text-xs font-semibold text-primary">
-            <Sparkles className="h-3 w-3" />
-            <span>NGO & Receiver Feed</span>
-          </div>
-          <h1 className="mt-1 font-display text-3xl font-extrabold text-foreground md:text-4xl">
-            Hi, {user?.name || 'NGO Partner'}
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Browse fresh surplus meals, claim needed portions, and coordinate rapid pickups.
-          </p>
-        </div>
+    <div className="mx-auto max-w-7xl px-4 pb-16 pt-32 sm:px-6 sm:pt-36">
+      <PageHeader icon={Sparkles} eyebrow="NGO & Receiver Feed" title={`Hi, ${user?.name || 'NGO Partner'}`} text="Browse fresh surplus meals, claim needed portions, and coordinate rapid pickups." />
+
+      <div className="mt-10 grid grid-cols-2 gap-4 lg:grid-cols-5">
+        <Reveal className="col-span-2"><StatCard feature label="Available Now" value={firstLoad ? '…' : availableCount} icon={Utensils} subtext="Live in your area" /></Reveal>
+        <Reveal delay={0.06}><StatCard label="Approved & En Route" value={firstLoad ? '…' : inTransitCount} icon={Truck} trend={inTransitCount > 0 ? `${inTransitCount} to collect` : undefined} /></Reveal>
+        <Reveal delay={0.12}><StatCard label="Meals Rescued" value={firstLoad ? '…' : deliveredCount} icon={HeartHandshake} /></Reveal>
+        <Reveal delay={0.18} className="max-lg:col-span-2"><StatCard label="Verified Partners" value={firstLoad ? '…' : locations.length || 1} icon={Package} /></Reveal>
       </div>
 
-      {/* 4 Stat Cards */}
-      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatCard label="Available Now" value={loading ? '…' : availableCount} icon={Utensils} subtext="Live in your area" />
-        <StatCard label="Approved & En Route" value={loading ? '…' : inTransitCount} icon={Truck} trend={inTransitCount > 0 ? `${inTransitCount} to collect` : undefined} />
-        <StatCard label="Meals Rescued" value={loading ? '…' : deliveredCount} icon={HeartHandshake} />
-        <StatCard label="Verified Partners" value={loading ? '…' : locations.length || 1} icon={Package} />
-      </div>
-
-      {/* Filter & Search Bar */}
-      <div className="mt-8 rounded-3xl border bg-card p-5 shadow-card">
-        <div className="grid gap-3 sm:grid-cols-12 sm:items-end">
-          {/* Search Input */}
-          <div className="sm:col-span-5 space-y-1.5">
-            <label htmlFor="q" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Search Food or Donor
-            </label>
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <input
-                id="q"
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="e.g. Vegetarian, biryani, bread, salad..."
-                className="flex h-10 w-full rounded-xl border border-input bg-transparent pl-9 pr-3 text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              />
-            </div>
+      {/* Filters */}
+      <Reveal delay={0.1} className="relative z-20 mt-10">
+        <div className="glass p-5 sm:p-6">
+          <div className="grid gap-5 lg:grid-cols-12">
+            <Field label="Search Food or Donor" htmlFor="q" className="lg:col-span-5">
+              <SearchBox id="q" value={searchQuery} onChange={setSearchQuery} suggestions={suggestions} placeholder="e.g. Vegetarian, biryani, bread, salad..." />
+            </Field>
+            <Field label="Pickup Area" htmlFor="location" className="lg:col-span-4">
+              <Select id="location" label="Pickup Area" value={selectedLocation} onChange={(e) => setSelectedLocation(e.target.value)} options={[{ value: 'all', label: `All Locations (${locations.length})` }, ...locations.map((l) => ({ value: l, label: l }))]} />
+            </Field>
+            <Field label="Sort By" htmlFor="sortBy" className="lg:col-span-3">
+              <Select id="sortBy" label="Sort By" value={sortBy} onChange={(e) => setSortBy(e.target.value)} options={SORT_OPTIONS} />
+            </Field>
           </div>
-
-          {/* Location Select */}
-          <div className="sm:col-span-4 space-y-1.5">
-            <label htmlFor="location" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Pickup Area
-            </label>
-            <select
-              id="location"
-              value={selectedLocation}
-              onChange={(e) => setSelectedLocation(e.target.value)}
-              className="flex h-10 w-full rounded-xl border border-input bg-card px-3 text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            >
-              <option value="all">All Locations ({locations.length})</option>
-              {locations.map((loc) => (
-                <option key={loc} value={loc}>
-                  {loc}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Sort By */}
-          <div className="sm:col-span-3 space-y-1.5">
-            <label htmlFor="sortBy" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Sort By
-            </label>
-            <div className="relative">
-              <select
-                id="sortBy"
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value)}
-                className="flex h-10 w-full rounded-xl border border-input bg-card px-3 text-xs font-semibold text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              >
-                <option value="soonest">⏳ Expiring Soonest</option>
-                <option value="highest_qty">📦 Highest Quantity</option>
-                <option value="newest">✨ Newest Listed</option>
-              </select>
-            </div>
+          <div className="mt-5 flex flex-wrap items-center gap-2">
+            <span className="mr-1 text-sm font-semibold text-muted-foreground">Time Window</span>
+            {EXPIRY_FILTERS.map((ef) => (
+              <button key={ef.id} type="button" aria-pressed={selectedExpiry === ef.id} onClick={() => setSelectedExpiry(ef.id)} className="chip">{ef.label}</button>
+            ))}
+            {hasActiveFilters && <button type="button" onClick={clearFilters} className="btn btn-ghost btn-sm ml-auto"><X /><span>Reset filters</span></button>}
           </div>
         </div>
+      </Reveal>
 
-        {/* Expiry Pill Filters */}
-        <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-4">
-          <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Time Window:</span>
-          {EXPIRY_FILTERS.map((ef) => (
-            <button
-              key={ef.id}
-              type="button"
-              onClick={() => setSelectedExpiry(ef.id)}
-              className={`rounded-lg px-3 py-1 text-xs font-medium transition ${
-                selectedExpiry === ef.id
-                  ? 'bg-primary text-primary-foreground font-semibold shadow-xs'
-                  : 'border border-input bg-card text-foreground hover:bg-secondary'
-              }`}
-            >
-              {ef.label}
-            </button>
-          ))}
-
-          {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="ml-auto inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:text-foreground"
-            >
-              <X className="h-3.5 w-3.5" />
-              <span>Reset filters</span>
-            </button>
-          )}
-        </div>
+      <div className="mt-12 flex flex-wrap items-baseline justify-between gap-3">
+        <h2 className="heading text-2xl sm:text-3xl">Available Food Listings</h2>
+        {!loading && !error && <p className="text-muted-foreground" aria-live="polite">Showing {filteredItems.length} of {foodItems.length} active listings</p>}
       </div>
 
-      {/* Available Header */}
-      <div className="mt-8 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-display text-xl font-bold text-foreground">Available Food Listings</h2>
-        {!loading && !error && (
-          <p className="text-xs font-semibold text-muted-foreground">
-            Showing {filteredItems.length} of {foodItems.length} active listings
-          </p>
-        )}
-      </div>
-
-      {/* Available Grid */}
-      <div className="mt-4">
-        {loading ? (
-          <div className="flex justify-center py-16 text-muted-foreground">
-            <Loader2 className="h-8 w-8 animate-spin" />
-          </div>
+      <div className="mt-6">
+        {firstLoad ? (
+          <CardSkeletons count={3} />
         ) : error ? (
           <ErrorAlert message={error} />
         ) : filteredItems.length > 0 ? (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredItems.map((item) => {
-              const timeInfo = formatTimeRemaining(item.expiry_at, currentTime);
-              return (
-                <article
+            <AnimatePresence mode="popLayout">
+              {filteredItems.map((item, i) => (
+                <FoodCard
                   key={item.food_id}
-                  className="flex flex-col justify-between rounded-3xl border bg-card p-5 shadow-card transition-all hover:shadow-lift"
-                >
-                  <div>
-                    {item.image_url && (
-                      <img
-                        src={resolveImageSrc(item.image_url)}
-                        alt={item.food_name}
-                        loading="lazy"
-                        className="mb-4 h-44 w-full rounded-2xl object-cover"
-                      />
-                    )}
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="font-display text-lg font-bold text-foreground leading-snug">{item.food_name}</h3>
-                      <StatusBadge status={item.status} />
+                  item={item}
+                  index={i}
+                  timeInfo={formatTimeRemaining(item.expiry_at, currentTime)}
+                  imageSrc={item.image_url ? resolveImageSrc(item.image_url) : undefined}
+                  locationActions={
+                    <>
+                      <a href={mapSearchUrl(item.location)} target="_blank" rel="noreferrer" className="link inline-flex items-center gap-1.5"><MapPin className="size-4" /><span>View directions on map</span></a>
+                      {item.donor_name && <p>Provider: <strong className="text-foreground">{item.donor_name}</strong></p>}
+                    </>
+                  }
+                  footer={
+                    <div className="grid grid-cols-2 gap-3">
+                      <button type="button" onClick={() => openClaimModal(item)} className="btn btn-secondary">Details</button>
+                      <button type="button" onClick={() => openClaimModal(item)} className="btn btn-primary">Claim Food</button>
                     </div>
-
-                    <div className="mt-2 flex items-center justify-between">
-                      <p className="font-display text-base font-extrabold text-primary">
-                        {item.available_quantity || item.quantity_available} {item.unit}
-                      </p>
-                      <ExpiryBadge timeInfo={timeInfo} />
-                    </div>
-
-                    <div className="mt-4 space-y-1.5 text-xs text-muted-foreground border-t pt-3">
-                      <p className="flex items-start gap-2">
-                        <MapPin className="h-3.5 w-3.5 shrink-0 text-primary mt-0.5" />
-                        <span className="font-medium text-foreground">{item.location}</span>
-                      </p>
-                      <a
-                        href={mapSearchUrl(item.location)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary underline underline-offset-4 hover:text-primary/80"
-                      >
-                        <MapPin className="h-3 w-3" />
-                        <span>View directions on map</span>
-                      </a>
-                      <p className="flex items-center gap-2">
-                        <Clock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                        <span>Pickup deadline: <strong>{formatDate(item.pickup_deadline)}</strong></span>
-                      </p>
-                      {item.donor_name && (
-                        <p className="text-xs text-muted-foreground pt-1">
-                          Provider: <strong className="text-foreground">{item.donor_name}</strong>
-                        </p>
-                      )}
-                    </div>
-
-                    {item.description && (
-                      <p className="mt-3 line-clamp-2 text-xs text-muted-foreground bg-muted/30 p-2.5 rounded-xl italic">
-                        "{item.description}"
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="mt-5 flex gap-2 border-t pt-3">
-                    <button
-                      type="button"
-                      onClick={() => openClaimModal(item)}
-                      className="inline-flex flex-1 items-center justify-center rounded-xl border border-input bg-card px-3 py-2.5 text-xs font-semibold text-foreground shadow-xs transition hover:bg-secondary"
-                    >
-                      Details
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openClaimModal(item)}
-                      className="btn-primary inline-flex flex-1 items-center justify-center px-3 py-2 text-xs font-semibold"
-                    >
-                      Claim Food
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
+                  }
+                />
+              ))}
+            </AnimatePresence>
           </div>
         ) : hasActiveFilters ? (
-          <EmptyState
-            title="No donations match your filters"
-            text="Try a different food name, another location, or clear the expiry filters."
-            actionLabel="Clear All Filters"
-            onAction={clearFilters}
-          />
+          <EmptyState title="No donations match your filters" text="Try a different food name, another location, or clear the expiry filters." actionLabel="Clear All Filters" onAction={clearFilters} />
         ) : (
-          <EmptyState
-            title="No food available right now"
-            text="Check back soon — verified food providers post surplus donations regularly throughout the day."
-          />
+          <EmptyState icon={Utensils} title="No food available right now" text="Check back soon — verified food providers post surplus donations regularly throughout the day." />
         )}
       </div>
 
-      {/* Claim / Details Dialog Modal */}
-      {activeItem && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center no-scrollbar bg-black/60 p-4 backdrop-blur-xs"
-          style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            className="w-full max-w-xl overflow-y-auto no-scrollbar max-h-[90vh] rounded-3xl border bg-card p-6 shadow-2xl"
-            style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
-          >
-            <div className="flex items-center justify-between border-b pb-4">
-              <div>
-                <h2 className="font-display text-xl font-bold text-foreground">{activeItem.food_name}</h2>
-                <p className="text-xs text-muted-foreground">Claiming on behalf of {user?.name || 'NGO'}</p>
+      {/* Claim / details */}
+      <Modal
+        open={Boolean(activeItem)}
+        onClose={() => setActiveItem(null)}
+        busy={claimLoading}
+        size="sm:max-w-2xl"
+        icon={Utensils}
+        title={claimItem?.food_name || 'Claim food'}
+        subtitle={`Claiming on behalf of ${user?.name || 'NGO'}`}
+        footer={
+          <>
+            <button type="button" onClick={() => setActiveItem(null)} className="btn btn-ghost">Cancel</button>
+            <button type="submit" form="claim-form" disabled={claimLoading} className="btn btn-primary">{claimLoading && <Loader2 className="animate-spin" />}Confirm Claim Request</button>
+          </>
+        }
+      >
+        {claimItem && (
+          <form id="claim-form" onSubmit={handleClaimSubmit} className="space-y-6 px-5 py-5 sm:px-7">
+            {(claimError || claimSuccess) && <div className="space-y-3"><ErrorAlert message={claimError} /><SuccessNote message={claimSuccess} /></div>}
+            {claimItem.image_url && <FadeImage src={resolveImageSrc(claimItem.image_url)} alt={claimItem.food_name} className="h-52 rounded-[1.25rem]" />}
+
+            <dl className="grid gap-x-6 gap-y-4 rounded-[1.25rem] bg-muted/70 p-5 sm:grid-cols-2">
+              <div><dt className="hint">Available</dt><dd className="heading text-xl text-primary">{claimItem.available_quantity || claimItem.quantity_available} {claimItem.unit}</dd></div>
+              <div><dt className="hint">Provider</dt><dd className="font-semibold">{claimItem.donor_name || 'Community Donor'}</dd></div>
+              <div><dt className="hint">Expires</dt><dd className="font-semibold">{formatDate(claimItem.expiry_at)}</dd></div>
+              <div><dt className="hint">Pickup By</dt><dd className="font-semibold text-destructive">{formatDate(claimItem.pickup_deadline)}</dd></div>
+              <div className="sm:col-span-2"><dt className="hint">Pickup Location</dt><dd className="flex items-start gap-2 font-semibold"><MapPin className="mt-1 size-4 shrink-0 text-primary" />{claimItem.location}</dd></div>
+              {claimItem.description && <div className="sm:col-span-2"><dt className="hint">Notes</dt><dd>{claimItem.description}</dd></div>}
+            </dl>
+
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <label htmlFor="claim_qty" className="label">Portions Needed ({claimItem.unit}) *</label>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => handlePercentageQty(1)} className="chip">100% (All)</button>
+                  <button type="button" onClick={() => handlePercentageQty(0.5)} className="chip">50% (Half)</button>
+                  <button type="button" onClick={() => handlePercentageQty(0.25)} className="chip">25%</button>
+                </div>
               </div>
-              <button
-                onClick={() => setActiveItem(null)}
-                className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted"
-              >
-                <X className="h-5 w-5" />
-              </button>
+              <div className="mt-3 flex items-center gap-4">
+                <input type="range" aria-label="Portions slider" min="0.1" max={maxClaim} step="0.1" value={Math.min(Number(claimQty) || 0.1, maxClaim)} onChange={(e) => setClaimQty(String(Number(e.target.value)))} className="range" style={{ '--fill': `${Math.min(100, ((Number(claimQty) || 0) / maxClaim) * 100)}%` }} />
+                <input id="claim_qty" type="number" min="0.1" max={claimItem.available_quantity || claimItem.quantity_available} step="any" value={claimQty} onChange={(e) => setClaimQty(e.target.value)} required className="control tnum !w-28 shrink-0 text-center !text-lg font-semibold" />
+              </div>
             </div>
 
-            {claimError && <div className="mt-4"><ErrorAlert message={claimError} /></div>}
-            {claimSuccess && (
-              <div className="mt-4 flex items-center gap-2 rounded-xl border border-primary/30 bg-primary-soft p-3 text-sm font-medium text-primary">
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
-                <span>{claimSuccess}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleClaimSubmit} className="mt-4 space-y-4">
-              {activeItem.image_url && (
-                <img
-                  src={resolveImageSrc(activeItem.image_url)}
-                  alt={activeItem.food_name}
-                  className="h-44 w-full rounded-2xl object-cover"
-                />
-              )}
-
-              <dl className="grid grid-cols-3 gap-y-2 rounded-2xl bg-muted/30 p-4 text-xs">
-                <dt className="text-muted-foreground font-semibold">Available</dt>
-                <dd className="col-span-2 font-bold text-primary text-sm">
-                  {activeItem.available_quantity || activeItem.quantity_available} {activeItem.unit}
-                </dd>
-
-                <dt className="text-muted-foreground font-semibold flex items-center gap-1.5">
-                  <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
-                  <span>Pickup Location</span>
-                </dt>
-                <dd className="col-span-2 text-foreground font-medium leading-relaxed">{activeItem.location}</dd>
-
-                <dt className="text-muted-foreground font-semibold">Expires</dt>
-                <dd className="col-span-2 text-foreground">{formatDate(activeItem.expiry_at)}</dd>
-
-                <dt className="text-muted-foreground font-semibold">Pickup By</dt>
-                <dd className="col-span-2 font-bold text-destructive">{formatDate(activeItem.pickup_deadline)}</dd>
-
-                <dt className="text-muted-foreground font-semibold">Provider</dt>
-                <dd className="col-span-2 text-foreground">{activeItem.donor_name || 'Community Donor'}</dd>
-
-                {activeItem.description && (
-                  <>
-                    <dt className="text-muted-foreground font-semibold">Notes</dt>
-                    <dd className="col-span-2 text-foreground italic">{activeItem.description}</dd>
-                  </>
-                )}
-              </dl>
-
-              {/* Quantity Stepper & Presets */}
-              <div className="space-y-2 border-t pt-3">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold uppercase tracking-wider text-foreground">
-                    Portions Needed ({activeItem.unit}) *
-                  </label>
-                  <div className="flex gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => handlePercentageQty(1)}
-                      className="rounded-md border border-input bg-secondary px-2 py-0.5 text-xs font-semibold text-secondary-foreground hover:bg-secondary/80"
-                    >
-                      100% (All)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handlePercentageQty(0.5)}
-                      className="rounded-md border border-input bg-secondary px-2 py-0.5 text-xs font-semibold text-secondary-foreground hover:bg-secondary/80"
-                    >
-                      50% (Half)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handlePercentageQty(0.25)}
-                      className="rounded-md border border-input bg-secondary px-2 py-0.5 text-xs font-semibold text-secondary-foreground hover:bg-secondary/80"
-                    >
-                      25%
-                    </button>
-                  </div>
+            <fieldset>
+              <legend className="heading text-lg">Pickup Logistics & Contact</legend>
+              <div className="mt-4 grid gap-5 sm:grid-cols-2">
+                <Field label="Driver / Coordinator Phone *" htmlFor="claim_receiver_phone" icon={Phone}>
+                  <input id="claim_receiver_phone" type="tel" value={claimDetails.receiver_phone} onChange={(e) => setClaimDetails((c) => ({ ...c, receiver_phone: e.target.value }))} required placeholder="+1 (555) 000-0000" className="control !pl-11" />
+                </Field>
+                <Field label="Estimated Arrival *" htmlFor="claim_pickup_eta">
+                  <Select id="claim_pickup_eta" label="Estimated Arrival" value={claimDetails.pickup_eta} onChange={(e) => setClaimDetails((c) => ({ ...c, pickup_eta: e.target.value }))} options={ETA_OPTIONS} />
+                </Field>
+                <div className="sm:col-span-2">
+                  <AddressField
+                    id="claim_receiver_address"
+                    value={claimDetails.receiver_address}
+                    onChange={(e) => setClaimDetails((c) => ({ ...c, receiver_address: e.target.value }))}
+                    onPick={() => setMapPickerOpen(true)}
+                    label="Delivery Distribution Hub Address *"
+                    text="Destination shelter, community center, or soup kitchen"
+                    placeholder="Click 'Select on Map' or enter exact shelter/hub street address and landmark..."
+                    confirmedText="Address verified & confirmed"
+                    tip="Coordinates will be shared with the food provider for dispatch"
+                    required
+                  />
                 </div>
-                <input
-                  type="number"
-                  min="0.1"
-                  max={activeItem.available_quantity || activeItem.quantity_available}
-                  step="any"
-                  value={claimQty}
-                  onChange={(e) => setClaimQty(e.target.value)}
-                  required
-                  className="flex h-11 w-full rounded-xl border border-input bg-transparent px-3 py-2 text-sm font-semibold shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                />
               </div>
+            </fieldset>
+          </form>
+        )}
+      </Modal>
 
-              {/* Contact & ETA */}
-              <fieldset className="space-y-3 border-t pt-3">
-                <legend className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Pickup Logistics & Contact</legend>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1">
-                    <label htmlFor="claim_receiver_phone" className="text-xs font-medium text-foreground">Driver / Coordinator Phone *</label>
-                    <input
-                      id="claim_receiver_phone"
-                      type="tel"
-                      value={claimDetails.receiver_phone}
-                      onChange={(e) => setClaimDetails((c) => ({ ...c, receiver_phone: e.target.value }))}
-                      required
-                      placeholder="+1 (555) 000-0000"
-                      className="flex h-9 w-full rounded-xl border border-input bg-transparent px-3 text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label htmlFor="claim_pickup_eta" className="text-xs font-medium text-foreground">Estimated Arrival *</label>
-                    <select
-                      id="claim_pickup_eta"
-                      value={claimDetails.pickup_eta}
-                      onChange={(e) => setClaimDetails((c) => ({ ...c, pickup_eta: e.target.value }))}
-                      className="flex h-9 w-full rounded-xl border border-input bg-card px-2 text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                    >
-                      <option value="Within 30 mins">Within 30 mins (Urgent)</option>
-                      <option value="Within 1 hour">Within 1 hour</option>
-                      <option value="Within 2 hours">Within 2 hours</option>
-                      <option value="Before pickup deadline">Before pickup deadline</option>
-                    </select>
-                  </div>
-                  <div className="sm:col-span-2">
-                    <div className="rounded-2xl border border-primary/30 bg-primary-soft/15 p-4 shadow-xs">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <div className="grid h-7 w-7 place-items-center rounded-lg bg-primary text-primary-foreground shadow-xs">
-                            <MapPin className="h-4 w-4" />
-                          </div>
-                          <div>
-                            <label htmlFor="claim_receiver_address" className="text-xs font-bold uppercase tracking-wider text-foreground">
-                              Delivery Distribution Hub Address *
-                            </label>
-                            <p className="text-[11px] text-muted-foreground">Destination shelter, community center, or soup kitchen</p>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setMapPickerOpen(true)}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground shadow-xs hover:bg-primary/90 transition cursor-pointer active:scale-95"
-                        >
-                          <MapPin className="h-3.5 w-3.5" />
-                          <span>Select on Map</span>
-                        </button>
-                      </div>
-
-                      <div className="mt-3">
-                        <textarea
-                          id="claim_receiver_address"
-                          rows={2}
-                          value={claimDetails.receiver_address}
-                          onChange={(e) => setClaimDetails((c) => ({ ...c, receiver_address: e.target.value }))}
-                          required
-                          placeholder="Click 'Select on Map' or enter exact shelter/hub street address and landmark..."
-                          className="flex w-full rounded-xl border border-input bg-card px-3.5 py-2.5 text-xs font-medium shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary leading-relaxed resize-none text-foreground placeholder:text-muted-foreground/70 no-scrollbar overflow-hidden"
-                        />
-                      </div>
-
-                      {claimDetails.receiver_address ? (
-                        <div className="mt-2.5 flex items-center justify-between rounded-xl bg-card border border-border/60 px-3 py-1.5 text-xs">
-                          <span className="text-primary font-semibold flex items-center gap-1.5">
-                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                            <span>Address verified & confirmed</span>
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setMapPickerOpen(true)}
-                            className="text-[11px] font-semibold text-primary hover:underline cursor-pointer"
-                          >
-                            Adjust Pin on Map →
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground px-1">
-                          <span>💡 Tip: Coordinates will be shared with the food provider for dispatch</span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </fieldset>
-
-              <div className="flex justify-end gap-3 pt-3 border-t">
-                <button
-                  type="button"
-                  onClick={() => setActiveItem(null)}
-                  className="rounded-xl border border-input bg-card px-4 py-2 text-sm font-semibold text-foreground hover:bg-secondary"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={claimLoading}
-                  className="btn-primary px-6 py-2 text-sm font-semibold disabled:opacity-50"
-                >
-                  {claimLoading && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Confirm Claim Request
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Map Location Picker Modal */}
       <LocationPickerModal
         isOpen={mapPickerOpen}
         onClose={() => setMapPickerOpen(false)}

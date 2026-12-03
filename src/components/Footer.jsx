@@ -1,114 +1,75 @@
 import { Link } from 'react-router-dom';
-import { Leaf, Heart, ShieldCheck } from 'lucide-react';
+import { ArrowUp, Heart, ShieldCheck } from 'lucide-react';
+import Logo from './Logo.jsx';
+import Magnetic from './motion/Magnetic.jsx';
+import { scrollToTop } from '../lib/scroll';
+
+const COLUMNS = [
+  {
+    title: 'For Providers',
+    items: [
+      { to: '/provider', label: 'Provider Dashboard' },
+      { to: '/auth', label: 'List Surplus Food' },
+      { label: 'Hygiene Guidelines' },
+      { label: 'CSR & Tax Benefits' }
+    ]
+  },
+  {
+    title: 'For NGOs',
+    items: [
+      { to: '/ngo', label: 'Available Food Feed' },
+      { to: '/tracking', label: 'Live Delivery Tracking' },
+      { to: '/analytics', label: 'Impact Reports' },
+      { label: 'Volunteer Logistics' }
+    ]
+  },
+  {
+    title: 'Community',
+    items: [
+      { to: '/analytics', label: 'Public Impact Counter' },
+      { to: '/admin-dashboard', label: 'Administrator Portal' }
+    ]
+  }
+];
 
 function Footer() {
   return (
-    <footer className="mt-20 border-t bg-card text-card-foreground">
-      <div className="mx-auto max-w-6xl px-4 py-12 md:py-16">
-        <div className="grid gap-10 md:grid-cols-4">
-          {/* Brand & Mission */}
-          <div className="space-y-4 md:col-span-1">
-            <Link to="/" className="inline-flex items-center gap-2 font-display text-xl font-bold text-foreground">
-              <span className="grid h-8 w-8 place-items-center rounded-lg bg-primary text-primary-foreground shadow-xs">
-                <Leaf className="h-4 w-4" />
-              </span>
-              FoodLoop
-            </Link>
-            <p className="text-sm text-muted-foreground leading-relaxed">
-              Bridging the gap between surplus food and communities in need. Transparent, rapid, and community-driven.
-            </p>
-            <div className="flex items-center gap-2 text-xs font-medium text-primary">
-              <ShieldCheck className="h-4 w-4" />
-              <span>Certified Safe Food Handling Protocol</span>
-            </div>
+    <footer className="on-ink print-hide relative mt-24 overflow-hidden rounded-t-[2.5rem] bg-ink text-on-ink">
+      <div className="mx-auto max-w-7xl px-5 pt-16 sm:px-6 md:pt-20">
+        <div className="grid gap-12 md:grid-cols-12">
+          <div className="space-y-5 md:col-span-5">
+            <Link to="/" className="group inline-flex items-center gap-2.5 rounded-full pr-2"><Logo className="size-10" /><span className="heading text-2xl">FoodLoop</span></Link>
+            <p className="max-w-sm text-on-ink-muted">Bridging the gap between surplus food and communities in need. Transparent, rapid, and community-driven.</p>
+            <p className="flex items-center gap-2 text-sm font-semibold text-pistachio"><ShieldCheck className="size-4" />Certified Safe Food Handling Protocol</p>
           </div>
-
-          {/* Column 1: Food Providers */}
-          <div className="space-y-3">
-            <h4 className="font-display text-sm font-semibold uppercase tracking-wider text-foreground">For Providers</h4>
-            <ul className="space-y-2 text-sm text-muted-foreground">
-              <li>
-                <Link to="/provider" className="hover:text-primary transition-colors">
-                  Provider Dashboard
-                </Link>
-              </li>
-              <li>
-                <Link to="/auth" className="hover:text-primary transition-colors">
-                  List Surplus Food
-                </Link>
-              </li>
-              <li>
-                <span className="cursor-default text-muted-foreground/80 hover:text-foreground transition-colors">
-                  Hygiene Guidelines
-                </span>
-              </li>
-              <li>
-                <span className="cursor-default text-muted-foreground/80 hover:text-foreground transition-colors">
-                  CSR & Tax Benefits
-                </span>
-              </li>
-            </ul>
-          </div>
-
-          {/* Column 2: NGOs & Receivers */}
-          <div className="space-y-3">
-            <h4 className="font-display text-sm font-semibold uppercase tracking-wider text-foreground">For NGOs</h4>
-            <ul className="space-y-2 text-sm text-muted-foreground">
-              <li>
-                <Link to="/ngo" className="hover:text-primary transition-colors">
-                  Available Food Feed
-                </Link>
-              </li>
-              <li>
-                <Link to="/tracking" className="hover:text-primary transition-colors">
-                  Live Delivery Tracking
-                </Link>
-              </li>
-              <li>
-                <Link to="/analytics" className="hover:text-primary transition-colors">
-                  Impact Reports
-                </Link>
-              </li>
-              <li>
-                <span className="cursor-default text-muted-foreground/80 hover:text-foreground transition-colors">
-                  Volunteer Logistics
-                </span>
-              </li>
-            </ul>
-          </div>
-
-          {/* Column 3: Platform & Community */}
-          <div className="space-y-3">
-            <h4 className="font-display text-sm font-semibold uppercase tracking-wider text-foreground">Community</h4>
-            <ul className="space-y-2 text-sm text-muted-foreground">
-              <li>
-                <Link to="/analytics" className="hover:text-primary transition-colors">
-                  Public Impact Counter
-                </Link>
-              </li>
-              <li>
-                <Link to="/admin-dashboard" className="hover:text-primary transition-colors">
-                  Administrator Portal
-                </Link>
-              </li>
-              <li>
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
-                  <span className="h-2 w-2 rounded-full bg-primary animate-ping" />
-                  Live Platform Operational
-                </span>
-              </li>
-            </ul>
+          <div className="grid gap-10 sm:grid-cols-3 md:col-span-7">
+            {COLUMNS.map((col) => (
+              <div key={col.title}>
+                <h4 className="heading text-lg">{col.title}</h4>
+                <ul className="mt-4 space-y-3 text-on-ink-muted">
+                  {col.items.map((i) => (
+                    <li key={i.label} className="flex leading-6">
+                      {i.to ? (
+                        <Link to={i.to} className="group inline-flex items-center transition-colors hover:text-on-ink">
+                          <span aria-hidden="true" className="mr-0 h-0.5 w-0 rounded-full bg-saffron transition-all duration-400 ease-[var(--ease-out)] group-hover:mr-2 group-hover:w-4" />
+                          {i.label}
+                        </Link>
+                      ) : <span>{i.label}</span>}
+                    </li>
+                  ))}
+                  {col.title === 'Community' && <li className="flex items-center gap-2.5 text-sm font-semibold text-leaf"><span className="live-dot" />Live Platform Operational</li>}
+                </ul>
+              </div>
+            ))}
           </div>
         </div>
-
-        {/* Bottom Bar */}
-        <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t pt-8 text-xs text-muted-foreground sm:flex-row">
+        <div className="mt-14 flex flex-col items-center justify-between gap-5 border-t border-white/10 py-6 text-sm text-on-ink-muted sm:flex-row">
           <p>© 2026 FoodLoop. Zero Food Waste Initiative.</p>
-          <p className="flex items-center gap-1">
-            Built with <Heart className="h-3.5 w-3.5 text-destructive fill-destructive" /> for a sustainable future.
-          </p>
+          <p className="flex items-center gap-1.5">Built with <Heart className="size-4 fill-ember text-ember" aria-label="love" /> for a sustainable future.</p>
+          <Magnetic><button type="button" onClick={() => scrollToTop()} className="btn btn-outline-ink btn-sm"><ArrowUp />Back to top</button></Magnetic>
         </div>
       </div>
+      <p aria-hidden="true" className="display pointer-events-none select-none text-center text-[21vw] leading-[0.72] text-white/[0.04]">FoodLoop</p>
     </footer>
   );
 }
